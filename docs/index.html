@@ -13,15 +13,48 @@
 
     <video class="cat" data-sc-src="./assets/cat1_walk_enc.mp4" data-sc-src-2="./assets/cat2_walk_enc.mp4" muted autoplay loop playsinline></video>
     <div class="overlay">
-      <h1 class="title">BreakBuddy</h1>
+              <p class="subtitle">A Manifest V3 Chrome extension that shows a full‑viewport walking cat and enforces the 20‑20‑20 eye‑rest rule.</p>
       <div class="timer">00:20</div>
+
+    </div>
       <div class="controls">
         <button id="toggleCat">Switch Cat</button>
         <button id="startBreak">Start 20‑20‑20 break</button>
         <button id="snooze">Snooze (5 m)</button>
         <button id="skip">Skip</button>
       </div>
+
     </div>
+    </div>
+
+    </div>
+  </section>
+  <!-- Architecture Section -->
+  <section class="act" data-sc-act="scrub" data-sc-span="2">
+    <h2>Why We Built It Like This</h2>
+    <p>We isolated the overlay with <code>Shadow DOM</code> (z‑index: 2147483647) so host sites cannot break the layout.</p>
+    <p>The cat walks from the left edge to the centre over <strong>2.8 s</strong> and then freezes on its final frame, giving a single‑play, non‑distracting experience.</p>
+    <p>Break timers use <code>chrome.alarms</code> plus a multi‑window broadcast to survive Manifest V3 service‑worker sleep and keep every window in sync.</p>
+  </section>
+  <!-- Install Guide Section -->
+  <section class="act" data-sc-act="pin" data-sc-span="2">
+    <h2>Quick Unpacked Install Guide</h2>
+    <ol>
+      <li>Clone or download the repo: <code>git clone https://github.com/its-jani/break-buddy.git</code></li>
+      <li>Open <code>chrome://extensions</code> and enable “Developer mode”.</li>
+      <li>Click “Load unpacked” and select the <code>break-buddy</code> folder.</li>
+    </ol>
+    <a class="cta" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">View Repository</a>
+    <a class="cta" href="https://github.com/its-jani/break-buddy/stargazers" target="_blank" rel="noopener">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align:middle;margin-right:4px;"><path d="M12 .587l3.668 7.571L24 9.748l-6 5.851L19.335 24 12 20.202 4.665 24 6 15.599 0 9.748l8.332-1.59z"/></svg>Star on GitHub</a>
+  </section>
+  <!-- Closing CTA Section -->
+  <section class="act" data-sc-act="pin" data-sc-span="2">
+    <h2>Ready to Give Your Eyes a Break?</h2>
+    <p>Install BreakBuddy and start the 20‑20‑20 routine automatically.</p>
+    <a class="cta" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">View Repository</a>
+    <a class="cta" href="https://github.com/its-jani/break-buddy/stargazers" target="_blank" rel="noopener">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align:middle;margin-right:4px;"><path d="M12 .587l3.668 7.571L24 9.748l-6 5.851L19.335 24 12 20.202 4.665 24 6 15.599 0 9.748l8.332-1.59z"/></svg>Star on GitHub</a>
   </section>
   <!-- Additional acts (feel curve) – simple placeholder sections -->
   <section data-sc-act="scrub" data-sc-span="2" class="act">
