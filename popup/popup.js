@@ -143,6 +143,7 @@ async function triggerManual(descriptor) {
     .sendMessage({ type: 'TRIGGER_MANUAL_BREAK', profile: descriptor })
     .catch(() => {/* handler lands in a later phase */});
   setStatus(`Triggered “${descriptor.name}” now ⚡`, 'success');
+  window.close();
 }
 
 document.querySelectorAll('[data-take-now]').forEach((btn) => {
