@@ -1,0 +1,52 @@
+/* Scroll‑Craft Landing Page – design tokens */
+:root {
+  /* 6 color roles + 1 accent – no pure black */
+  --sc-canvas: #0a0806;   /* dark background */
+  --sc-surface: #16110e;  /* slightly lighter */
+  --sc-ink: #f5ebdd;      /* primary text */
+  --sc-ink-soft: #a2968a; /* secondary text */
+  --sc-accent: #ff5a3d;   /* CTA / highlight */
+  --sc-accent-ink: #15110f; /* accent text */
+  --sc-font-display: "Archivo", system-ui, sans-serif;
+  --sc-font-text: "Geist", system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  font-family: var(--sc-font-text);
+  background: var(--sc-canvas);
+  color: var(--sc-ink);
+}
+
+.hero {
+  position: relative;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero video.cat {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.overlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--sc-accent-ink);
+}
+
+.title {font-size: 4rem; font-family: var(--sc-font-display); margin: 0.5rem;}
+.timer {font-size: 6rem; font-weight: 900; margin: 0.5rem; text-shadow: 0 4px 24px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.9);}
+.controls button {margin: 0.3rem; padding: 0.4rem 0.8rem; font-family: var(--sc-font-display); background: var(--sc-accent); color: var(--sc-accent-ink); border: none; cursor: pointer;}
+
+.act {padding: 4rem 2rem; text-align: center;}
+.act h2 {font-family: var(--sc-font-display); color: var(--sc-accent);}
+.act p {max-width: 60ch; margin: 1rem auto;}
+.cta {display: inline-block; margin-top: 1rem; padding: 0.6rem 1.2rem; background: var(--sc-accent); color: var(--sc-accent-ink); text-decoration: none; font-weight: bold;}

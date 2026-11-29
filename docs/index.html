@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html class="sc-ready" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BreakBuddy – scroll‑craft landing</title>
+  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./engine/scrollcraft.css" />
+</head>
+<body>
+  <!-- Hero – Split Stage grammar, single engineered peak -->
+  <section class="hero" data-sc-act="pin" data-sc-span="3"><div class="sc-stage" data-sc-clip-map="travel">
+
+    <video class="cat" data-sc-src="./assets/cat1_walk_enc.mp4" data-sc-src-2="./assets/cat2_walk_enc.mp4" muted autoplay loop playsinline></video>
+    <div class="overlay">
+      <h1 class="title">BreakBuddy</h1>
+      <div class="timer">00:20</div>
+      <div class="controls">
+        <button id="toggleCat">Switch Cat</button>
+        <button id="startBreak">Start 20‑20‑20 break</button>
+        <button id="snooze">Snooze (5 m)</button>
+        <button id="skip">Skip</button>
+      </div>
+    </div>
+  </section>
+  <!-- Additional acts (feel curve) – simple placeholder sections -->
+  <section data-sc-act="scrub" data-sc-span="2" class="act">
+    <h2>Stay Focused</h2>
+    <p>Gentle scroll‑driven copy that builds anticipation.</p>
+  </section>
+  <section data-sc-act="pin" data-sc-span="2" class="act">
+    <h2>Peak Moment</h2>
+    <p>The unclipped cat walks in, fills the viewport and pauses.</p>
+  </section>
+  <section data-sc-act="scrub" data-sc-span="2" class="act">
+    <h2>Wrap‑Up</h2>
+    <p>CTA to install the Chrome extension.</p>
+    <a href="https://github.com/its-jani/break-buddy" class="cta">View on GitHub</a>
+  </section>
+  <script src="./engine/scrollcraft.js"></script>
+  <script src="./main.js"></script>
+</body>
+</html>
