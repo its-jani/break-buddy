@@ -4,3 +4,6 @@
 # Local environment noise
 .DS_Store
 Thumbs.db
+
+plugins/
+scrollcraft/
