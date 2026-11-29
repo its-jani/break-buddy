@@ -190,7 +190,7 @@
         justify-content: center;
         gap: 1rem;
         padding: 2vh 2vw;
-        overflow: hidden; /* the giant type never spills past the viewport */
+
         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         color: #f2f4f8;
         text-align: center;
@@ -201,7 +201,7 @@
            shadow — so the clip reads as the break, not as a widget. */
         position: relative;
         flex: 0 0 auto;
-        width: min(85vw, 750px);
+        width: min(92vw, 1200px);
         min-height: 5rem;
         display: flex;
         align-items: center;
@@ -212,11 +212,11 @@
 
       .bb-stage video {
         display: block;
-        width: 100%;
-        max-height: 46vh;
+        width: min(92vw, 1200px);
+        max-height: 82vh;
         aspect-ratio: 16 / 9;
-        object-fit: cover;
-        object-position: 50% 62%; /* the buddy sits low-centre in the source frame */
+        object-fit: contain;
+
       }
 
       /* Mirror the buddy so it faces the direction it travels when needed. */
@@ -240,7 +240,7 @@
         /* Not interactive: only the action buttons opt back into pointer events. */
         pointer-events: none;
         flex: 0 0 auto;
-        width: min(85vw, 750px);
+        width: min(92vw, 1200px);
         display: flex;
         flex-direction: column;
         align-items: center;
