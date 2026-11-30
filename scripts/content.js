@@ -284,6 +284,8 @@
         max-height: 82vh;
         aspect-ratio: 16 / 9;
         object-fit: contain;
+        background: transparent;
+        filter: none;
       }
 
       .bb-character-emoji {
