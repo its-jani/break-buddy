@@ -6,6 +6,8 @@
  */
 
 const DEFAULT_SETTINGS = {
+  intervalMinutes: 20,
+  breakDurationSeconds: 20,
   eyeBreakInterval: 20,
   eyeBreakDuration: 20, // seconds
   longBreakInterval: 60,
@@ -96,10 +98,10 @@ tabs.customs.addEventListener('click', () => activateTab('customs'));
 
 async function loadPresets() {
   const settings = await chrome.storage.local.get(DEFAULT_SETTINGS);
-  eyeInterval.value = settings.eyeBreakInterval;
-  eyeDuration.value = settings.eyeBreakDuration; // seconds
-  longInterval.value = settings.longBreakInterval;
-  longDuration.value = Math.max(1, Math.round(settings.longBreakDuration / 60)); // show minutes
+  eyeInterval.value = settings.eyeBreakInterval || settings.intervalMinutes || 20;
+  eyeDuration.value = settings.eyeBreakDuration || settings.breakDurationSeconds || 20; // seconds
+  longInterval.value = settings.longBreakInterval || 60;
+  longDuration.value = Math.max(1, Math.round((settings.longBreakDuration || 300) / 60)); // show minutes
   // Older builds stored cat/dog/superhero; map anything unknown to the default buddy.
   characterSelect.value = CHARACTERS.includes(settings.selectedCharacter)
     ? settings.selectedCharacter
@@ -109,9 +111,14 @@ async function loadPresets() {
 defaultsForm.addEventListener('submit', async (event) => {
   event.preventDefault();
 
+  const eyeInt = readNumber(eyeInterval, DEFAULT_SETTINGS.eyeBreakInterval, 180);
+  const eyeDur = readNumber(eyeDuration, DEFAULT_SETTINGS.eyeBreakDuration, 600);
+
   const settings = {
-    eyeBreakInterval: readNumber(eyeInterval, DEFAULT_SETTINGS.eyeBreakInterval, 180),
-    eyeBreakDuration: readNumber(eyeDuration, DEFAULT_SETTINGS.eyeBreakDuration, 600),
+    intervalMinutes: eyeInt,
+    breakDurationSeconds: eyeDur,
+    eyeBreakInterval: eyeInt,
+    eyeBreakDuration: eyeDur,
     longBreakInterval: readNumber(longInterval, DEFAULT_SETTINGS.longBreakInterval, 240),
     longBreakDuration: readNumber(longDuration, 5, 60) * 60, // minutes -> seconds
     selectedCharacter: characterSelect.value,

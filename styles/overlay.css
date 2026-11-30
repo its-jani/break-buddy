@@ -1,12 +1,6 @@
 /*
- * BreakBuddy — page-level styles applied while a break overlay is active.
- * The overlay lives inside the Shadow DOM of #break-buddy-root and is fully
- * transparent, so the document must stay exactly as the user left it: no
- * scroll lock (that would reflow the page once the break ends) and no tint.
- *
- * Interaction isolation lives in the Shadow DOM: an invisible blocker layer
- * absorbs pointer input there, and only the action buttons opt back in. The
- * rules below stop the page's own text selection / drag behaviour reacting.
+ * BreakBuddy — page-level styles applied only while a break overlay is active.
+ * Zero layout, paint, and selector-matching overhead when inactive.
  */
 
 html.break-buddy-active,

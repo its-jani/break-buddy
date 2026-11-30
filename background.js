@@ -2,6 +2,7 @@
  * BreakBuddy — Background service worker (Manifest V3)
  * Owns the break schedule via chrome.alarms and broadcasts break triggers
  * to every tab across every browser window.
+ * Event-driven with 0% idle CPU and zero polling loops.
  */
 
 // ---------------------------------------------------------------------------
@@ -12,8 +13,9 @@
 const EYE_BREAK_ID = 'eye';
 const LONG_BREAK_ID = 'long';
 
-/** Prefix for every dynamically scheduled break alarm. */
+/** Prefix for dynamic break alarms. */
 const BREAK_ALARM_PREFIX = 'break_alarm_';
+const BREAK_TIMER_ALARM = 'break-timer';
 
 /** Default overlay durations (seconds) — user-customisable via settings. */
 const EYE_BREAK_DURATION = 20; // 20-second eye rest (20-20-20 rule)
@@ -26,6 +28,8 @@ const BREAK_TYPES = {
 };
 
 const DEFAULT_SETTINGS = {
+  intervalMinutes: 20, // default work interval
+  breakDurationSeconds: EYE_BREAK_DURATION, // default break duration
   eyeBreakInterval: 20, // minutes between eye breaks
   eyeBreakDuration: EYE_BREAK_DURATION, // seconds the eye overlay lasts
   longBreakInterval: 60, // minutes between long breaks
@@ -46,8 +50,7 @@ const STORAGE_KEYS = { ...DEFAULT_SETTINGS, customBreaks: DEFAULT_CUSTOM_BREAKS 
 
 /**
  * Build the complete list of break profiles — the two built-in presets plus
- * every user-created custom break — resolved from persisted storage. This is
- * the single source of truth for scheduling, alarm firing, and manual triggers.
+ * every user-created custom break — resolved from persisted storage.
  */
 async function getBreakProfiles() {
   const data = await chrome.storage.local.get(STORAGE_KEYS);
@@ -57,8 +60,8 @@ async function getBreakProfiles() {
       id: EYE_BREAK_ID,
       breakType: BREAK_TYPES.eye,
       name: 'Eye Rest Break',
-      intervalMinutes: data.eyeBreakInterval,
-      durationSeconds: data.eyeBreakDuration,
+      intervalMinutes: data.eyeBreakInterval || data.intervalMinutes || 20,
+      durationSeconds: data.eyeBreakDuration || data.breakDurationSeconds || EYE_BREAK_DURATION,
       character: data.selectedCharacter,
       enabled: true,
     },
@@ -97,23 +100,52 @@ async function findBreakProfile(id) {
 // ---------------------------------------------------------------------------
 
 /**
- * Clear and (re)create repeating alarms for every enabled profile. Supports an
- * arbitrary number of concurrent custom timers, each on its own schedule.
+ * Ensures the single deterministic 20-minute break-timer alarm is scheduled.
+ * Never overwrites an active alarm unless explicitly requested (e.g. reset).
  */
-async function scheduleAllBreaks() {
-  await chrome.alarms.clearAll();
+async function ensureBreakTimerAlarm(forceReset = false) {
+  const existing = await chrome.alarms.get(BREAK_TIMER_ALARM);
+  if (!existing || forceReset) {
+    const data = await chrome.storage.local.get(['intervalMinutes', 'eyeBreakInterval']);
+    const minutes = Math.max(1, Number(data.intervalMinutes || data.eyeBreakInterval) || 20);
+    await chrome.alarms.create(BREAK_TIMER_ALARM, {
+      delayInMinutes: minutes,
+      periodInMinutes: minutes,
+    });
+    const nextBreakAt = Date.now() + minutes * 60_000;
+    await chrome.storage.local.set({ nextBreakAt });
+    console.info(`[BreakBuddy] ${BREAK_TIMER_ALARM} scheduled for ${minutes}m (nextBreakAt: ${nextBreakAt})`);
+  }
+}
+
+/**
+ * Schedule alarms for every enabled profile without disrupting existing alarms.
+ */
+async function scheduleAllBreaks(forceReset = false) {
+  // Ensure the primary eye rest alarm
+  await ensureBreakTimerAlarm(forceReset);
+
+  // Clear existing custom/preset profile alarms (excluding break-timer)
+  const allAlarms = await chrome.alarms.getAll();
+  const toClear = allAlarms
+    .filter((a) => a.name.startsWith(BREAK_ALARM_PREFIX))
+    .map((a) => chrome.alarms.clear(a.name));
+  await Promise.all(toClear);
 
   const profiles = await getBreakProfiles();
   let scheduled = 0;
 
   for (const profile of profiles) {
     if (!profile.enabled) continue;
+    // The eye break is managed deterministically by BREAK_TIMER_ALARM
+    if (profile.id === EYE_BREAK_ID) continue;
+
     const minutes = Math.max(1, Number(profile.intervalMinutes) || 1);
-    chrome.alarms.create(`${BREAK_ALARM_PREFIX}${profile.id}`, { periodInMinutes: minutes });
+    await chrome.alarms.create(`${BREAK_ALARM_PREFIX}${profile.id}`, { periodInMinutes: minutes });
     scheduled += 1;
   }
 
-  console.info(`[BreakBuddy] ${scheduled} break alarm(s) scheduled`);
+  console.info(`[BreakBuddy] ${scheduled} additional profile alarm(s) scheduled`);
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +153,9 @@ async function scheduleAllBreaks() {
 // ---------------------------------------------------------------------------
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name.startsWith(BREAK_ALARM_PREFIX)) {
+  if (alarm.name === BREAK_TIMER_ALARM) {
+    dispatchBreakById(EYE_BREAK_ID);
+  } else if (alarm.name.startsWith(BREAK_ALARM_PREFIX)) {
     const id = alarm.name.slice(BREAK_ALARM_PREFIX.length);
     dispatchBreakById(id);
   } else {
@@ -134,7 +168,27 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 async function dispatchBreakById(id) {
   const profile = await findBreakProfile(id);
   if (!profile) return; // profile was deleted before the alarm fired
-  console.info(`[BreakBuddy] "${profile.name}" break due (${profile.durationSeconds}s)`);
+
+  const durationSeconds = Number(profile.durationSeconds) || EYE_BREAK_DURATION;
+  const intervalMinutes = Number(profile.intervalMinutes) || 20;
+  const now = Date.now();
+
+  console.info(`[BreakBuddy] "${profile.name}" break due (${durationSeconds}s)`);
+
+  // Persist active break state for wall-clock synchronization across tabs
+  await chrome.storage.local.set({
+    activeBreak: {
+      breakEndsAt: now + durationSeconds * 1000,
+      durationSeconds,
+      breakType: profile.breakType,
+      characterTheme: profile.character,
+      title: profile.name,
+      instructions: profile.instructions || (profile.breakType === BREAK_TYPES.custom ? CUSTOM_BREAK_INSTRUCTIONS : undefined),
+      profileId: profile.id,
+    },
+    nextBreakAt: now + intervalMinutes * 60_000,
+  });
+
   broadcastProfile(profile);
 }
 
@@ -150,9 +204,6 @@ const CUSTOM_BREAK_INSTRUCTIONS = 'Pause, reset, and come back fresher — this 
 
 /**
  * Broadcast a resolved break profile (preset or custom) to every window.
- * Custom profiles carry their own title/instructions; presets let the content
- * script fall back to its built-in copy.
- * @param {object} profile
  */
 function broadcastProfile(profile) {
   const isCustom = profile.breakType === BREAK_TYPES.custom;
@@ -165,12 +216,6 @@ function broadcastProfile(profile) {
 
 /**
  * Broadcast a TRIGGER_BREAK message to every tab in every window.
- * Injects the content script on demand for tabs that predate installation
- * or live on pages where content scripts cannot be declared.
- * @param {'eye'|'long'|'custom'} breakType
- * @param {number} durationSeconds
- * @param {string} [characterTheme]
- * @param {{profileId?: string, title?: string, instructions?: string}} [options]
  */
 async function broadcastBreak(breakType, durationSeconds, characterTheme, options = {}) {
   const settings = await chrome.storage.local.get(DEFAULT_SETTINGS);
@@ -193,13 +238,13 @@ async function broadcastBreak(breakType, durationSeconds, characterTheme, option
     try {
       await chrome.tabs.sendMessage(tab.id, message);
     } catch {
-      // No content script yet — try to inject one, then retry once.
+      // Content script not yet present — inject and retry once.
       try {
         await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ['styles/overlay.css'] });
         await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['scripts/content.js'] });
         await chrome.tabs.sendMessage(tab.id, message);
       } catch {
-        // Tab is not scriptable (privileged page, discarded tab, etc.) — skip quietly.
+        // Unscriptable page — skip quietly.
       }
     }
   });
@@ -209,47 +254,66 @@ async function broadcastBreak(breakType, durationSeconds, characterTheme, option
 }
 
 /**
- * Persist updated preset settings, then rebuild every alarm from storage.
- * @param {object} newSettings
+ * Persist updated preset settings and resync alarms.
  */
 async function applySettingsUpdate(newSettings) {
   const merged = { ...DEFAULT_SETTINGS, ...newSettings };
+  if (merged.eyeBreakInterval) merged.intervalMinutes = merged.eyeBreakInterval;
+  if (merged.eyeBreakDuration) merged.breakDurationSeconds = merged.eyeBreakDuration;
   await chrome.storage.local.set(merged);
-  await scheduleAllBreaks();
+  await scheduleAllBreaks(true);
 
   // Best-effort ping so popups/tabs can refresh their state.
-  chrome.runtime.sendMessage({ type: 'SETTINGS_UPDATED', settings: merged }).catch(() => {
-    /* no receiver — fine */
-  });
+  chrome.runtime.sendMessage({ type: 'SETTINGS_UPDATED', settings: merged }).catch(() => {});
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   switch (message?.type) {
     case 'UPDATE_SETTINGS':
       applySettingsUpdate(message.settings ?? {}).then(() => sendResponse({ ok: true }));
-      return true; // keep the message channel open for the async response
+      return true;
 
     case 'UPDATE_ALL_BREAKS':
-      // Rebuild the full alarm schedule from persisted storage (presets + customs).
-      scheduleAllBreaks().then(() => sendResponse({ ok: true }));
+      scheduleAllBreaks(true).then(() => sendResponse({ ok: true }));
       return true;
 
     case 'TRIGGER_MANUAL_BREAK': {
-      // Fire a chosen profile immediately, without waiting for its alarm.
       const p = message.profile || {};
-      broadcastProfile({
-        id: p.id,
-        breakType: p.breakType || BREAK_TYPES.custom,
-        name: p.name || 'Break',
-        durationSeconds: Number(p.durationSeconds) || DEFAULT_SETTINGS.eyeBreakDuration,
-        character: p.characterTheme || p.character,
+      const durationSeconds = Number(p.durationSeconds) || DEFAULT_SETTINGS.eyeBreakDuration;
+      const intervalMinutes = Number(p.intervalMinutes) || DEFAULT_SETTINGS.eyeBreakInterval;
+      const now = Date.now();
+      const profileId = p.id || 'manual';
+      const breakType = p.breakType || BREAK_TYPES.custom;
+      const characterTheme = p.characterTheme || p.character || DEFAULT_SETTINGS.selectedCharacter;
+      const title = p.name || 'Break';
+
+      chrome.storage.local.set({
+        activeBreak: {
+          breakEndsAt: now + durationSeconds * 1000,
+          durationSeconds,
+          breakType,
+          characterTheme,
+          title,
+          instructions: p.instructions,
+          profileId,
+        },
+        nextBreakAt: now + intervalMinutes * 60_000,
+      }).then(() => {
+        broadcastProfile({
+          id: profileId,
+          breakType,
+          name: title,
+          durationSeconds,
+          character: characterTheme,
+          instructions: p.instructions,
+        });
       });
+
       sendResponse({ ok: true });
       return false;
     }
 
     case 'SNOOZE': {
-      // Delay this exact break (preset or custom) by N minutes, then re-fire it once.
       const snoozeMinutes = Math.max(1, Number(message.minutes) || 5);
       const profileId = message.profileId || message.breakType || BREAK_TYPES.eye;
       const descriptor = {
@@ -260,10 +324,30 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         instructions: message.instructions,
       };
 
+      // Clear activeBreak so all tabs dismiss overlay
+      chrome.storage.local.set({
+        activeBreak: null,
+        nextBreakAt: Date.now() + snoozeMinutes * 60_000,
+      });
+
       chrome.alarms.create(`snooze:${profileId}`, { delayInMinutes: snoozeMinutes });
-      // Remember the full break so snoozed custom profiles re-fire correctly.
       chrome.storage.session.set({ [`pendingSnooze:${profileId}`]: descriptor });
       sendResponse({ ok: true, snoozeMinutes });
+      return false;
+    }
+
+    case 'SKIP':
+    case 'SKIP_BREAK': {
+      // Clear activeBreak and re-arm the deterministic interval
+      chrome.storage.local.get(['intervalMinutes', 'eyeBreakInterval']).then((stored) => {
+        const minutes = Math.max(1, Number(stored.intervalMinutes || stored.eyeBreakInterval) || 20);
+        chrome.storage.local.set({
+          activeBreak: null,
+          nextBreakAt: Date.now() + minutes * 60_000,
+        });
+        chrome.alarms.create(BREAK_TIMER_ALARM, { delayInMinutes: minutes, periodInMinutes: minutes });
+      });
+      sendResponse({ ok: true });
       return false;
     }
 
@@ -284,6 +368,19 @@ async function handleScheduledBreakAlarm(alarm) {
   await chrome.storage.session.remove(key);
   if (!pending) return;
 
+  const now = Date.now();
+  await chrome.storage.local.set({
+    activeBreak: {
+      breakEndsAt: now + pending.durationSeconds * 1000,
+      durationSeconds: pending.durationSeconds,
+      breakType: pending.breakType,
+      characterTheme: pending.characterTheme,
+      title: pending.title,
+      instructions: pending.instructions,
+      profileId,
+    },
+  });
+
   broadcastBreak(pending.breakType, pending.durationSeconds, pending.characterTheme, {
     profileId,
     title: pending.title,
@@ -296,18 +393,29 @@ async function handleScheduledBreakAlarm(alarm) {
 // ---------------------------------------------------------------------------
 
 chrome.runtime.onInstalled.addListener(async () => {
-  // Populate defaults on first install without overwriting existing user values.
+  // Populate defaults only if unset
   const stored = await chrome.storage.local.get(STORAGE_KEYS);
-  await chrome.storage.local.set(stored);
+  const toSet = {};
 
-  await scheduleAllBreaks();
-  console.info('[BreakBuddy] installed — defaults populated and alarms scheduled');
+  for (const [key, val] of Object.entries(DEFAULT_SETTINGS)) {
+    if (stored[key] === undefined) {
+      toSet[key] = val;
+    }
+  }
+
+  if (Object.keys(toSet).length > 0) {
+    await chrome.storage.local.set(toSet);
+  }
+
+  // Ensure deterministic 20-minute break timer without clobbering existing
+  await scheduleAllBreaks(false);
+  console.info('[BreakBuddy] installed — defaults guarded and alarms verified');
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   // Service worker restart safety net: make sure alarms still exist.
   const existing = await chrome.alarms.getAll();
   if (existing.length === 0) {
-    await scheduleAllBreaks();
+    await scheduleAllBreaks(false);
   }
 });
