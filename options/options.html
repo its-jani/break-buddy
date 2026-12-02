@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BreakBuddy — Timer Profiles &amp; Companion Library</title>
+  <link rel="icon" type="image/png" href="../assets/icon.png" />
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <header class="bb-topbar">
+    <div class="bb-topbar-inner">
+      <div class="bb-brand">
+        <img src="../assets/icon.png" alt="BreakBuddy" width="36" height="36" class="bb-logo" />
+        <div>
+          <h1>BreakBuddy Studio</h1>
+          <p class="bb-subtitle">Timer Profiles, 20-20-20 Rule &amp; Companion Video Library</p>
+        </div>
+      </div>
+
+      <div class="bb-topbar-actions">
+        <div class="bb-next-pill" id="topbar-next-pill">
+          <span class="bb-dot" id="topbar-dot"></span>
+          <span>Next break:</span>
+          <strong id="topbar-countdown">--:--</strong>
+        </div>
+        <button type="button" id="topbar-pause-btn" class="bb-btn ghost">⏸ Pause</button>
+        <button type="button" id="topbar-test-btn" class="bb-btn primary">⚡ Test Break Overlay</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="bb-shell">
+    <!-- Left / Main Configuration Column -->
+    <div class="bb-stack">
+      <!-- 20-20-20 Eye Rest Rule & Global Settings -->
+      <section class="bb-card" aria-labelledby="heading-202020">
+        <div class="bb-card-head">
+          <div>
+            <span class="bb-eyebrow">Core Rule</span>
+            <h2 id="heading-202020">20-20-20 Eye Rest &amp; Schedule</h2>
+            <p class="bb-desc">
+              Every <strong>20 minutes</strong>, look at something <strong>20 feet (~6 meters)</strong> away for
+              <strong>20 seconds</strong> to relax ocular focus muscles.
+            </p>
+          </div>
+          <button type="button" id="reset-202020-btn" class="bb-btn ghost small">Reset 20-20-20</button>
+        </div>
+
+        <form id="core-settings-form" class="bb-form">
+          <div class="bb-grid-3">
+            <div class="bb-field">
+              <label for="eye-interval">Work Interval <span class="bb-unit">(mins)</span></label>
+              <input type="number" id="eye-interval" min="1" max="180" step="1" required />
+            </div>
+            <div class="bb-field">
+              <label for="eye-duration">Rest Duration <span class="bb-unit">(secs)</span></label>
+              <input type="number" id="eye-duration" min="1" max="600" step="1" required />
+            </div>
+            <div class="bb-field">
+              <label for="snooze-minutes">Snooze Duration <span class="bb-unit">(mins)</span></label>
+              <input type="number" id="snooze-minutes" min="1" max="60" step="1" required />
+            </div>
+          </div>
+
+          <div class="bb-grid-2">
+            <div class="bb-field">
+              <label for="eye-headline">Custom Break Headline</label>
+              <input type="text" id="eye-headline" maxlength="60" placeholder="Eye Rest Break" required />
+            </div>
+            <div class="bb-field">
+              <label for="eye-instructions">Break Guidance Copy</label>
+              <input type="text" id="eye-instructions" maxlength="160" placeholder="Look at something 20 feet (~6 meters) away for 20 seconds." required />
+            </div>
+          </div>
+
+          <div class="bb-divider"></div>
+
+          <div class="bb-subhead">
+            <h3>Long / Movement Break</h3>
+            <span class="bb-hint">Runs alongside your eye-rest cadence for posture &amp; stretching.</span>
+          </div>
+
+          <div class="bb-grid-3">
+            <div class="bb-field">
+              <label for="long-interval">Interval <span class="bb-unit">(mins)</span></label>
+              <input type="number" id="long-interval" min="1" max="240" step="1" required />
+            </div>
+            <div class="bb-field">
+              <label for="long-duration">Duration <span class="bb-unit">(mins)</span></label>
+              <input type="number" id="long-duration" min="1" max="60" step="1" required />
+            </div>
+            <div class="bb-field">
+              <label for="long-headline">Long Break Headline</label>
+              <input type="text" id="long-headline" maxlength="60" placeholder="Move &amp; Create Break" required />
+            </div>
+          </div>
+
+          <div class="bb-form-footer">
+            <span id="core-status" class="bb-inline-status" role="status" aria-live="polite"></span>
+            <button type="submit" class="bb-btn primary">Save &amp; Reset Break Timer</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Custom Timer Profiles -->
+      <section class="bb-card" aria-labelledby="heading-profiles">
+        <div class="bb-card-head">
+          <div>
+            <span class="bb-eyebrow">Workflow Presets</span>
+            <h2 id="heading-profiles">Custom Timer Profiles</h2>
+            <p class="bb-desc">
+              Add structured focus &amp; movement blocks, customize break headlines, and apply them anytime from the popup.
+            </p>
+          </div>
+          <button type="button" id="new-profile-btn" class="bb-btn primary small">＋ New Profile</button>
+        </div>
+
+        <div class="bb-templates">
+          <span class="bb-templates-label">Quick add templates:</span>
+          <button type="button" class="bb-chip" data-template="deepwork">＋ 45m Deep Work / 60s Stretch</button>
+          <button type="button" class="bb-chip" data-template="focus">＋ 30m Focus / 30s Posture</button>
+        </div>
+
+        <ul id="profiles-list" class="bb-profile-list"></ul>
+        <p id="profiles-empty" class="bb-empty" hidden>
+          No custom timer profiles yet. Use a quick template above or click “＋ New Profile”.
+        </p>
+      </section>
+
+      <!-- Companion Video Library -->
+      <section class="bb-card" aria-labelledby="heading-library">
+        <div class="bb-card-head">
+          <div>
+            <span class="bb-eyebrow">Companion Video Library</span>
+            <h2 id="heading-library">Interactive Stage &amp; Companions</h2>
+            <p class="bb-desc">
+              Switch active companions or upload your own transparent <code>.webm</code> walk-in animations stored locally in IndexedDB (<code>breakbuddy-media</code>).
+            </p>
+          </div>
+        </div>
+
+        <!-- Live Interactive Stage Preview -->
+        <div class="bb-preview-wrap" id="preview-stage-wrap" data-backdrop="dark">
+          <div class="bb-preview-toolbar">
+            <div class="bb-preview-meta">
+              <strong id="preview-name">Ginger Stroll</strong>
+              <span id="preview-badge" class="bb-tag">Built-in</span>
+            </div>
+            <div class="bb-preview-controls">
+              <div class="bb-segmented" role="group" aria-label="Stage backdrop">
+                <button type="button" class="bb-seg is-active" data-backdrop-btn="dark">Dark</button>
+                <button type="button" class="bb-seg" data-backdrop-btn="light">Light</button>
+                <button type="button" class="bb-seg" data-backdrop-btn="checker">Alpha</button>
+              </div>
+              <button type="button" id="replay-walk-btn" class="bb-btn ghost small">↻ Replay Walk-In</button>
+            </div>
+          </div>
+
+          <div class="bb-stage-viewport">
+            <div class="bb-stage-runner" id="stage-runner">
+              <video id="stage-video" muted playsinline preload="auto"></video>
+            </div>
+            <div class="bb-stage-hud">
+              <div class="bb-stage-headline" id="stage-headline">EYE REST BREAK</div>
+              <div class="bb-stage-timer" id="stage-timer">00:20</div>
+              <span class="bb-stage-snooze" id="stage-snooze">Snooze (5m)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visual Companion Grid -->
+        <div id="companion-grid" class="bb-companion-grid"></div>
+
+        <!-- Custom WebM Uploader -->
+        <form id="upload-companion-form" class="bb-upload-box">
+          <div class="bb-upload-head">
+            <h3>Upload Custom Companion (<code>.webm</code>)</h3>
+            <span class="bb-hint">Stored in IndexedDB (<code>breakbuddy-media</code>) so large alpha clips never hit storage quota limits.</span>
+          </div>
+
+          <div class="bb-grid-3">
+            <div class="bb-field">
+              <label for="upload-file">Transparent WebM Video</label>
+              <input type="file" id="upload-file" accept="video/webm,.webm" required />
+            </div>
+            <div class="bb-field">
+              <label for="upload-name">Companion Name</label>
+              <input type="text" id="upload-name" maxlength="32" placeholder="e.g. Mochi Stretch" required />
+            </div>
+            <div class="bb-field">
+              <label for="upload-accent">Default Accent</label>
+              <div class="bb-color-row">
+                <input type="color" id="upload-accent" value="#a78bfa" />
+                <input type="text" id="upload-emoji" maxlength="4" value="🐾" aria-label="Fallback emoji" title="Fallback emoji" />
+              </div>
+            </div>
+          </div>
+
+          <div class="bb-field">
+            <label for="upload-desc">Short Description</label>
+            <input type="text" id="upload-desc" maxlength="100" placeholder="Custom walk-in break buddy with transparent alpha." />
+          </div>
+
+          <div class="bb-form-footer">
+            <span id="upload-status" class="bb-inline-status" role="status" aria-live="polite"></span>
+            <button type="submit" class="bb-btn primary">Add to Companion Library</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <!-- Add / Edit Custom Timer Profile Modal -->
+  <div class="bb-modal" id="profile-modal" hidden>
+    <div class="bb-modal-backdrop" data-close-modal></div>
+    <div class="bb-modal-card" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="bb-modal-head">
+        <h2 id="profile-modal-title">Add Timer Profile</h2>
+        <button type="button" class="bb-icon-btn" data-close-modal aria-label="Close">✕</button>
+      </div>
+      <form id="profile-form" class="bb-form">
+        <input type="hidden" id="profile-id" />
+
+        <div class="bb-grid-2">
+          <div class="bb-field">
+            <label for="profile-name">Profile Name</label>
+            <input type="text" id="profile-name" maxlength="40" placeholder="e.g. Deep Work Stretch" required />
+          </div>
+          <div class="bb-field">
+            <label for="profile-headline">Break Overlay Headline</label>
+            <input type="text" id="profile-headline" maxlength="60" placeholder="e.g. Time to Stretch" />
+          </div>
+        </div>
+
+        <div class="bb-field">
+          <label for="profile-instructions">Overlay Instructions</label>
+          <input type="text" id="profile-instructions" maxlength="160" placeholder="Stand up, roll your shoulders back, and rest your gaze." />
+        </div>
+
+        <div class="bb-grid-3">
+          <div class="bb-field">
+            <label for="profile-interval">Interval <span class="bb-unit">(mins)</span></label>
+            <input type="number" id="profile-interval" min="1" max="600" step="1" required />
+          </div>
+          <div class="bb-field">
+            <label for="profile-duration">Duration</label>
+            <div class="bb-inline">
+              <input type="number" id="profile-duration" min="1" max="3600" step="1" required />
+              <select id="profile-duration-unit" aria-label="Duration unit">
+                <option value="sec">secs</option>
+                <option value="min">mins</option>
+              </select>
+            </div>
+          </div>
+          <div class="bb-field">
+            <label for="profile-character">Companion</label>
+            <select id="profile-character"></select>
+          </div>
+        </div>
+
+        <div class="bb-modal-actions">
+          <button type="button" class="bb-btn ghost" data-close-modal>Cancel</button>
+          <button type="submit" class="bb-btn primary">Save Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

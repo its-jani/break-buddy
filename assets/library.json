@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "companions": [
+    {
+      "id": "cat1",
+      "name": "Ginger Stroll",
+      "description": "Calm striped tabby that trots across your screen and settles to rest.",
+      "file": "assets/cat1_walk.webm",
+      "accent": "#38bdf8",
+      "emoji": "🐱",
+      "builtIn": true
+    },
+    {
+      "id": "cat2",
+      "name": "Tuxedo Prowl",
+      "description": "Playful companion with a smooth walk-in cadence and quiet resting pose.",
+      "file": "assets/cat2_walk.webm",
+      "accent": "#fb923c",
+      "emoji": "😸",
+      "builtIn": true
+    }
+  ]
+}

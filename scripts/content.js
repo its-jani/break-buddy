@@ -3,10 +3,11 @@
  * Injects a fully transparent Shadow DOM break layer into web pages and
  * responds to break state synchronization.
  *
- * Performance-optimized:
+ * Performance & Resource Guarantees:
  * - 0% idle CPU and near-zero RAM overhead between breaks.
  * - Lazy mount: Zero DOM nodes, styles, or videos injected while activeBreak is null.
- * - Hardware decoder disposal: video element src removed and load() invoked upon dismissal.
+ * - Hardware decoder & blob disposal: video element src cleared, load() called,
+ *   and blob URLs revoked via URL.revokeObjectURL on dismissal.
  * - Read-only countdown: zero storage writes during the 1-second tick loop.
  * - Instant frame restoration for mid-break tab switches.
  */
@@ -22,18 +23,17 @@
   let activeTimer = null;
   /** Reference to the active <video> element for clean decoder buffer teardown. */
   let currentVideo = null;
+  /** Blob URL allocated for custom IndexedDB companion video (revoked on dismiss). */
+  let currentObjectUrl = null;
+  /** Monotonic token to prevent stale async companion loads from mounting or leaking. */
+  let activeRenderToken = 0;
+  /** Tracks currently mounted break epoch so duplicate triggers don't restart animation. */
+  let currentBreakEndsAt = null;
+  /** Cached built-in library metadata (loaded lazily on first break). */
+  let cachedLibrary = null;
 
   const pendingTimeouts = new Set();
   const pendingAnimationFrames = new Set();
-
-  function setManagedTimeout(fn, delay) {
-    const id = setTimeout(() => {
-      pendingTimeouts.delete(id);
-      fn();
-    }, delay);
-    pendingTimeouts.add(id);
-    return id;
-  }
 
   function clearAllTimers() {
     if (activeTimer !== null) {
@@ -68,6 +68,8 @@
     },
   };
 
+  const DEFAULT_ACCENT = '#38bdf8';
+
   /** Format seconds as mm:ss for the countdown display (e.g. 300 -> "05:00"). */
   function formatCountdown(totalSeconds) {
     const safe = Math.max(0, Math.floor(totalSeconds));
@@ -76,15 +78,28 @@
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
+  /** Revoke any active Blob URL immediately. */
+  function revokeCurrentObjectUrl() {
+    if (currentObjectUrl) {
+      try {
+        URL.revokeObjectURL(currentObjectUrl);
+      } catch {
+        /* ignore */
+      }
+      currentObjectUrl = null;
+    }
+  }
+
   /**
-   * Remove the overlay, immediately release video decoder hardware buffers,
+   * Remove the overlay, release video decoder hardware buffers, revoke blob URLs,
    * clear all timer handles, and remove host from DOM.
    * @param {{notifyStorage?: boolean}} [opts]
    */
   function dismissOverlay(opts = {}) {
+    activeRenderToken += 1;
+    currentBreakEndsAt = null;
     clearAllTimers();
 
-    // Release Chromium hardware video decoder buffers immediately
     if (currentVideo) {
       try {
         currentVideo.pause();
@@ -96,21 +111,18 @@
       currentVideo = null;
     }
 
+    revokeCurrentObjectUrl();
+
     const host = document.getElementById(ROOT_ID);
     if (host) {
       host.remove();
     }
     document.documentElement.classList.remove(ACTIVE_CLASS);
 
-    // Only write activeBreak: null once when explicitly requested (e.g. countdown 0, Snooze, Skip)
     if (opts.notifyStorage) {
       chrome.storage.local.set({ activeBreak: null }).catch(() => {});
     }
   }
-
-  /** Character themes that have a matching assets/<theme>_walk.webm file. */
-  const VALID_CHARACTERS = ['cat1', 'cat2'];
-  const DEFAULT_CHARACTER = 'cat1';
 
   function isContextAlive() {
     try {
@@ -120,17 +132,102 @@
     }
   }
 
+  function base64ToUint8Array(base64) {
+    const binary = atob(base64);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  async function getLibraryCompanions() {
+    if (cachedLibrary) return cachedLibrary;
+    try {
+      const res = await fetch(chrome.runtime.getURL('assets/library.json'));
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.companions)) {
+          cachedLibrary = json.companions;
+          return cachedLibrary;
+        }
+      }
+    } catch {
+      /* fallback below */
+    }
+    return [
+      { id: 'cat1', file: 'assets/cat1_walk.webm', accent: '#38bdf8', emoji: '🐱', builtIn: true },
+      { id: 'cat2', file: 'assets/cat2_walk.webm', accent: '#fb923c', emoji: '😸', builtIn: true },
+    ];
+  }
+
+  /**
+   * Resolve either a built-in companion from assets/library.json or a custom
+   * user-uploaded IndexedDB blob (fetched via background service worker).
+   */
+  async function resolveCompanionMedia(characterTheme) {
+    const builtIns = await getLibraryCompanions();
+    const theme = characterTheme || 'cat1';
+    const builtIn = builtIns.find((c) => c.id === theme);
+    if (builtIn) {
+      return {
+        src: chrome.runtime.getURL(builtIn.file),
+        emoji: builtIn.emoji,
+        isBlob: false,
+      };
+    }
+
+    // Try resolving custom companion from IndexedDB via background worker
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'GET_COMPANION_MEDIA', id: theme });
+      if (response?.ok && response.base64) {
+        const bytes = base64ToUint8Array(response.base64);
+        const blob = new Blob([bytes], { type: response.mimeType || 'video/webm' });
+        const objectUrl = URL.createObjectURL(blob);
+        return {
+          src: objectUrl,
+          emoji: response.emoji,
+          isBlob: true,
+        };
+      }
+    } catch {
+      /* fall through to default companion */
+    }
+
+    const fallback = builtIns[0];
+    return {
+      src: chrome.runtime.getURL(fallback.file),
+      emoji: fallback.emoji,
+      isBlob: false,
+    };
+  }
+
   /**
    * Load the walking character animation into the overlay stage.
    * If isMidBreak is true, skips walk-in and locks directly onto the resting frame.
-   * @param {HTMLElement} stage
-   * @param {string} characterTheme
-   * @param {HTMLElement} emojiFallback
-   * @param {boolean} isMidBreak
    */
-  function populateStage(stage, characterTheme, emojiFallback, isMidBreak) {
-    const theme = VALID_CHARACTERS.includes(characterTheme) ? characterTheme : DEFAULT_CHARACTER;
-    const src = chrome.runtime.getURL(`assets/${theme}_walk.webm`);
+  async function populateStage(stage, characterTheme, emojiFallback, isMidBreak, renderToken) {
+    const media = await resolveCompanionMedia(characterTheme);
+
+    // If the overlay was dismissed or replaced while awaiting IndexedDB/fetch, clean up immediately.
+    if (renderToken !== activeRenderToken || !stage.isConnected) {
+      if (media.isBlob) {
+        try {
+          URL.revokeObjectURL(media.src);
+        } catch {
+          /* ignore */
+        }
+      }
+      return;
+    }
+
+    if (media.isBlob) {
+      currentObjectUrl = media.src;
+    }
+    if (media.emoji) {
+      emojiFallback.textContent = media.emoji;
+    }
 
     const video = document.createElement('video');
     currentVideo = video;
@@ -138,11 +235,10 @@
     video.playsInline = true;
     video.setAttribute('playsinline', '');
     video.preload = 'auto';
-    video.src = src;
+    video.src = media.src;
     video.alt = '';
 
     if (isMidBreak) {
-      // Jump directly to resting frame without walking in
       video.autoplay = false;
       video.loop = false;
 
@@ -163,7 +259,6 @@
         jumpToRestingFrame();
       }
     } else {
-      // Normal walk-in entrance
       video.autoplay = true;
       video.loop = false;
 
@@ -176,7 +271,7 @@
         if (!Number.isFinite(tail) || video.paused) return;
         if (video.currentTime >= tail - 0.15) {
           video.pause();
-          video.currentTime = tail; // park on final resting frame
+          video.currentTime = tail;
         }
       });
 
@@ -186,6 +281,7 @@
     video.addEventListener('error', () => {
       video.remove();
       if (currentVideo === video) currentVideo = null;
+      if (media.isBlob) revokeCurrentObjectUrl();
     });
 
     stage.appendChild(video);
@@ -196,10 +292,19 @@
    * Lazy: Only runs when a break is actively occurring.
    */
   function createBreakOverlay(breakType, durationSeconds, characterTheme, options = {}) {
-    dismissOverlay({ notifyStorage: false }); // Clean up any existing overlay
-
     const duration = Number(durationSeconds) || 20;
     const breakEndsAt = Number(options.breakEndsAt) || (Date.now() + duration * 1000);
+
+    // Avoid tearing down and re-animating if this exact break is already mounted
+    if (document.getElementById(ROOT_ID) && currentBreakEndsAt === breakEndsAt) {
+      return null;
+    }
+
+    dismissOverlay({ notifyStorage: false });
+
+    const renderToken = activeRenderToken;
+    currentBreakEndsAt = breakEndsAt;
+
     const breakStartTime = breakEndsAt - duration * 1000;
     const elapsed = Date.now() - breakStartTime;
     const isMidBreak = elapsed > 1000;
@@ -213,6 +318,8 @@
     const copy = BREAK_COPY[breakType] ?? BREAK_COPY.custom;
     const titleText = options.title || copy.title;
     const instructionsText = options.instructions || copy.instructions;
+    const snoozeMinutes = Math.max(1, Number(options.snoozeMinutes) || 5);
+    const accentColor = /^#[0-9a-fA-F]{3,8}$/.test(options.accent || '') ? options.accent : DEFAULT_ACCENT;
 
     // --- Host element (lazy mounted) ---------------------------------------
     const host = document.createElement('div');
@@ -236,7 +343,7 @@
     // --- Scoped styles -----------------------------------------------------
     const style = document.createElement('style');
     style.textContent = `
-      :host { all: initial; display: block; position: fixed; inset: 0; }
+      :host { all: initial; display: block; position: fixed; inset: 0; --bb-accent: ${accentColor}; }
       *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
       .bb-blocker {
@@ -342,8 +449,8 @@
         font-weight: 900;
         letter-spacing: 2px;
         line-height: 1;
-        color: #38bdf8;
-        text-shadow: 0 4px 14px rgba(0, 0, 0, 0.85), 0 0 46px rgba(56, 189, 248, 0.45);
+        color: var(--bb-accent);
+        text-shadow: 0 4px 14px rgba(0, 0, 0, 0.85), 0 0 46px rgba(56, 189, 248, 0.35);
       }
 
       .bb-actions {
@@ -368,14 +475,14 @@
       }
 
       .bb-btn:hover { transform: translateY(-1px); }
-      .bb-btn:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+      .bb-btn:focus-visible { outline: 2px solid var(--bb-accent); outline-offset: 2px; }
 
       .bb-btn--snooze {
-        background: #0ea5e9;
-        color: #04222f;
+        background: var(--bb-accent);
+        color: #09131c;
         border-color: rgba(255, 255, 255, 0.45);
       }
-      .bb-btn--snooze:hover { background: #38bdf8; }
+      .bb-btn--snooze:hover { filter: brightness(1.08); }
 
       .bb-btn--skip {
         background: rgba(15, 23, 42, 0.78);
@@ -426,17 +533,12 @@
 
     const stage = document.createElement('div');
     stage.className = `bb-stage${isMidBreak ? ' bb-instant' : ''}`;
-    stage.dataset.character = VALID_CHARACTERS.includes(characterTheme)
-      ? characterTheme
-      : DEFAULT_CHARACTER;
+    stage.dataset.character = characterTheme || 'cat1';
 
     const emoji = document.createElement('div');
     emoji.className = 'bb-character-emoji';
-    emoji.textContent = copy.emoji;
+    emoji.textContent = options.emoji || copy.emoji;
     stage.appendChild(emoji);
-
-    // Populate video
-    populateStage(stage, characterTheme, emoji, isMidBreak);
 
     const card = document.createElement('div');
     card.className = `bb-card${isMidBreak ? ' bb-instant' : ''}`;
@@ -455,11 +557,10 @@
     countdown.setAttribute('aria-live', 'polite');
     countdown.textContent = formatCountdown(initialRemaining);
 
-    // Snooze / Skip controls
     const snoozeBtn = document.createElement('button');
     snoozeBtn.type = 'button';
     snoozeBtn.className = 'bb-btn bb-btn--snooze';
-    snoozeBtn.textContent = 'Snooze (5m)';
+    snoozeBtn.textContent = `Snooze (${snoozeMinutes}m)`;
 
     const skipBtn = document.createElement('button');
     skipBtn.type = 'button';
@@ -475,11 +576,13 @@
           type: 'SNOOZE',
           breakType,
           profileId: options.profileId,
-          minutes: 5,
+          minutes: snoozeMinutes,
           durationSeconds: duration,
           characterTheme,
           title: options.title,
           instructions: options.instructions,
+          accent: accentColor,
+          emoji: options.emoji,
         });
       } catch {
         /* context invalid */
@@ -504,22 +607,23 @@
     dock.append(stage, card);
     shadow.append(style, blocker, dock);
 
-    // Attach to page
+    // Attach to page before async stage media resolve so stage.isConnected is true
     document.body.appendChild(host);
     document.documentElement.classList.add(ACTIVE_CLASS);
+
+    // Resolve and mount built-in or custom IndexedDB companion video
+    populateStage(stage, characterTheme, emoji, isMidBreak, renderToken);
 
     blocker.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
     blocker.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
     // --- Read-only countdown tick ------------------------------------------
-    // Strictly read-only: does not write to storage during tick
     activeTimer = setInterval(() => {
       const now = Date.now();
       const remainingSec = Math.max(0, Math.ceil((breakEndsAt - now) / 1000));
       countdown.textContent = formatCountdown(remainingSec);
 
       if (remainingSec <= 0) {
-        // Break completed: dismiss and notify storage once
         dismissOverlay({ notifyStorage: true });
       }
     }, 1000);
@@ -539,11 +643,8 @@
     if (changes.activeBreak) {
       const newVal = changes.activeBreak.newValue;
       if (newVal && newVal.breakEndsAt > Date.now()) {
-        if (!document.getElementById(ROOT_ID)) {
-          createBreakOverlay(newVal.breakType, newVal.durationSeconds, newVal.characterTheme, newVal);
-        }
+        createBreakOverlay(newVal.breakType, newVal.durationSeconds, newVal.characterTheme, newVal);
       } else {
-        // Break ended, snoozed, or skipped by another tab
         dismissOverlay({ notifyStorage: false });
       }
     }
@@ -554,9 +655,7 @@
     if (document.visibilityState === 'visible') {
       chrome.storage.local.get('activeBreak').then(({ activeBreak }) => {
         if (activeBreak && activeBreak.breakEndsAt > Date.now()) {
-          if (!document.getElementById(ROOT_ID)) {
-            createBreakOverlay(activeBreak.breakType, activeBreak.durationSeconds, activeBreak.characterTheme, activeBreak);
-          }
+          createBreakOverlay(activeBreak.breakType, activeBreak.durationSeconds, activeBreak.characterTheme, activeBreak);
         } else if (document.getElementById(ROOT_ID)) {
           dismissOverlay({ notifyStorage: false });
         }
@@ -580,6 +679,9 @@
           title: message.title,
           instructions: message.instructions,
           profileId: message.profileId,
+          accent: message.accent,
+          emoji: message.emoji,
+          snoozeMinutes: message.snoozeMinutes,
           breakEndsAt,
         });
       });

@@ -3,143 +3,52 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BreakBuddy Settings</title>
+  <title>BreakBuddy</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
   <header class="bb-header">
-    <div class="bb-logo" aria-hidden="true">☕</div>
-    <div>
-      <h1>BreakBuddy</h1>
-      <p class="bb-tagline">Rest your eyes. Move your body.</p>
+    <div class="bb-brand">
+      <img class="bb-logo-img" src="../assets/icon.png" alt="BreakBuddy" width="28" height="28" />
+      <div>
+        <h1>BreakBuddy</h1>
+        <p class="bb-tagline" id="active-companion-label">Loading companion…</p>
+      </div>
     </div>
+    <span class="bb-pill" id="state-pill">Active</span>
   </header>
 
-  <!-- --- Tabs ------------------------------------------------------------- -->
-  <nav class="bb-tabs" role="tablist" aria-label="Break settings sections">
-    <button type="button" class="bb-tab is-active" id="tab-defaults" role="tab" aria-selected="true" aria-controls="panel-defaults">
-      Default Timers
-    </button>
-    <button type="button" class="bb-tab" id="tab-customs" role="tab" aria-selected="false" aria-controls="panel-customs">
-      Custom Breaks
-    </button>
-  </nav>
-
-  <main class="bb-panels">
-    <!-- --- Default Timers panel ------------------------------------------- -->
-    <section class="bb-panel is-active" id="panel-defaults" role="tabpanel" aria-labelledby="tab-defaults">
-      <form id="defaults-form">
-        <fieldset class="bb-group">
-          <legend>
-            Eye Rest Break
-            <button type="button" class="bb-now" data-take-now="eye" title="Trigger this break now">⚡ Take Break Now</button>
-          </legend>
-          <div class="bb-row">
-            <div class="bb-field">
-              <label for="eye-break-interval">Interval <span class="bb-unit">(mins)</span></label>
-              <input type="number" id="eye-break-interval" name="eyeBreakInterval" min="1" max="180" step="1" required />
-            </div>
-            <div class="bb-field">
-              <label for="eye-break-duration">Duration <span class="bb-unit">(secs)</span></label>
-              <input type="number" id="eye-break-duration" name="eyeBreakDuration" min="1" max="600" step="1" required />
-            </div>
-          </div>
-          <p class="bb-hint">20-20-20 rule: look 20 ft away, every 20 mins.</p>
-        </fieldset>
-
-        <fieldset class="bb-group">
-          <legend>
-            Long Break
-            <button type="button" class="bb-now" data-take-now="long" title="Trigger this break now">⚡ Take Break Now</button>
-          </legend>
-          <div class="bb-row">
-            <div class="bb-field">
-              <label for="long-break-interval">Interval <span class="bb-unit">(mins)</span></label>
-              <input type="number" id="long-break-interval" name="longBreakInterval" min="1" max="240" step="1" required />
-            </div>
-            <div class="bb-field">
-              <label for="long-break-duration">Duration <span class="bb-unit">(mins)</span></label>
-              <input type="number" id="long-break-duration" name="longBreakDuration" min="1" max="60" step="1" required />
-            </div>
-          </div>
-          <p class="bb-hint">A movement / creative break (duration in minutes).</p>
-        </fieldset>
-
-        <div class="bb-field">
-          <label for="character-theme">Default Character Theme</label>
-          <select id="character-theme" name="selectedCharacter">
-            <option value="cat1">🐱 Cat Walk 1</option>
-            <option value="cat2">😸 Cat Walk 2</option>
-          </select>
-          <p class="bb-hint">Used by preset breaks and as the fallback for custom breaks.</p>
-        </div>
-
-        <button type="submit" id="save-btn" class="bb-save">Save Settings</button>
-      </form>
+  <main class="bb-main">
+    <!-- Live Countdown Card -->
+    <section class="bb-timer-card" aria-label="Next break countdown">
+      <div class="bb-timer-top">
+        <span class="bb-timer-label" id="timer-rule-label">20-20-20 Eye Rest</span>
+        <span class="bb-timer-cycle" id="timer-cycle-label">20m / 20s</span>
+      </div>
+      <div class="bb-countdown-display" id="next-break-countdown" aria-live="off">--:--</div>
+      <div class="bb-primary-actions">
+        <button type="button" id="take-break-btn" class="bb-btn primary">⚡ Take Break Now</button>
+        <button type="button" id="pause-resume-btn" class="bb-btn secondary">⏸ Pause</button>
+      </div>
     </section>
 
-    <!-- --- Custom Breaks panel -------------------------------------------- -->
-    <section class="bb-panel" id="panel-customs" role="tabpanel" aria-labelledby="tab-customs" hidden>
-      <div class="bb-toolbar">
-        <span class="bb-count" id="custom-count">0 breaks</span>
-        <button type="button" id="add-custom-btn" class="bb-add">＋ Add Custom Break</button>
+    <!-- Quick Interval / Duration Toggles -->
+    <section class="bb-section" aria-label="Quick timer toggles">
+      <div class="bb-section-header">
+        <h2>Quick Timers</h2>
       </div>
-      <ul class="bb-list" id="custom-breaks-list"></ul>
-      <p class="bb-empty" id="custom-empty" hidden>No custom breaks yet. Create one to get started.</p>
+      <div id="quick-toggles" class="bb-toggle-list">
+        <!-- Populated dynamically: 20m / 20s default + active custom profiles -->
+      </div>
     </section>
 
     <p id="status" class="bb-status" role="status" aria-live="polite"></p>
   </main>
 
-  <!-- --- Create / Edit modal ---------------------------------------------- -->
-  <div class="bb-modal" id="custom-modal" hidden>
-    <div class="bb-modal-backdrop" data-close-modal></div>
-    <div class="bb-modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <h2 id="modal-title" class="bb-modal-title">Add Custom Break</h2>
-      <form id="custom-form">
-        <input type="hidden" id="custom-id" />
-
-        <div class="bb-field">
-          <label for="custom-name">Break Name</label>
-          <input type="text" id="custom-name" placeholder="e.g. Hydration Break" maxlength="40" required />
-        </div>
-
-        <div class="bb-row">
-          <div class="bb-field">
-            <label for="custom-interval">Interval <span class="bb-unit">(mins)</span></label>
-            <input type="number" id="custom-interval" min="1" max="600" step="1" required />
-          </div>
-          <div class="bb-field">
-            <label for="custom-duration">Duration</label>
-            <div class="bb-inline">
-              <input type="number" id="custom-duration" min="1" max="3600" step="1" required />
-              <select id="custom-duration-unit" aria-label="Duration unit">
-                <option value="sec">secs</option>
-                <option value="min">mins</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="bb-field">
-          <label for="custom-character">Character Theme</label>
-          <select id="custom-character">
-            <option value="cat1">🐱 Cat Walk 1</option>
-            <option value="cat2">😸 Cat Walk 2</option>
-          </select>
-        </div>
-
-        <div class="bb-modal-actions">
-          <button type="button" class="bb-btn ghost" data-close-modal>Cancel</button>
-          <button type="submit" class="bb-btn primary" id="custom-save">Save Break</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <footer class="bb-footer">
-    <span>v1.2.0</span>
-    <span>Breaks fire in <strong>every</strong> window</span>
+    <button type="button" id="open-options-btn" class="bb-options-cta">
+      Open Library &amp; Advanced Settings
+    </button>
   </footer>
 
   <script src="popup.js"></script>

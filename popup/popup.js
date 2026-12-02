@@ -1,354 +1,304 @@
 /**
- * BreakBuddy — settings popup controller
- * Manages preset timers and custom break profiles (CRUD) against
- * chrome.storage.local, dispatches manual break triggers, and keeps the
- * background alarm schedule in sync via UPDATE_ALL_BREAKS.
+ * BreakBuddy — compact daily-control popup controller
+ * Displays live countdown to nextBreakAt, quick interval/duration toggles,
+ * Take Break Now, Pause/Resume, and opens the full-tab Options & Library page.
  */
 
 const DEFAULT_SETTINGS = {
   intervalMinutes: 20,
   breakDurationSeconds: 20,
   eyeBreakInterval: 20,
-  eyeBreakDuration: 20, // seconds
-  longBreakInterval: 60,
-  longBreakDuration: 300, // seconds
+  eyeBreakDuration: 20,
+  eyeBreakHeadline: 'Eye Rest Break',
+  eyeBreakInstructions: 'Look at something 20 feet (about 6 meters) away for 20 seconds.',
   selectedCharacter: 'cat1',
+  selectedAccent: '#38bdf8',
+  isPaused: false,
+  pausedRemainingMs: null,
+  nextBreakAt: null,
+  customBreaks: [],
+  customCompanions: [],
 };
 
-const CHARACTERS = ['cat1', 'cat2'];
-const CHARACTER_EMOJI = { cat1: '🐱', cat2: '😸' };
-
-// --- DOM references --------------------------------------------------------
 const $ = (id) => document.getElementById(id);
 
-const tabs = { defaults: $('tab-defaults'), customs: $('tab-customs') };
-const panels = { defaults: $('panel-defaults'), customs: $('panel-customs') };
-
-const defaultsForm = $('defaults-form');
-const eyeInterval = $('eye-break-interval');
-const eyeDuration = $('eye-break-duration');
-const longInterval = $('long-break-interval');
-const longDuration = $('long-break-duration'); // shown in minutes
-const characterSelect = $('character-theme');
-
-const customList = $('custom-breaks-list');
-const customEmpty = $('custom-empty');
-const customCount = $('custom-count');
-const addCustomBtn = $('add-custom-btn');
-
-const modal = $('custom-modal');
-const modalTitle = $('modal-title');
-const customForm = $('custom-form');
-const customIdInput = $('custom-id');
-const customName = $('custom-name');
-const customInterval = $('custom-interval');
-const customDuration = $('custom-duration');
-const customDurationUnit = $('custom-duration-unit');
-const customCharacter = $('custom-character');
-
+const companionLabelEl = $('active-companion-label');
+const statePillEl = $('state-pill');
+const ruleLabelEl = $('timer-rule-label');
+const cycleLabelEl = $('timer-cycle-label');
+const countdownEl = $('next-break-countdown');
+const takeBreakBtn = $('take-break-btn');
+const pauseResumeBtn = $('pause-resume-btn');
+const quickTogglesEl = $('quick-toggles');
 const statusEl = $('status');
+const openOptionsBtn = $('open-options-btn');
 
-// --- Small helpers ---------------------------------------------------------
+let cachedState = { ...DEFAULT_SETTINGS };
+let builtInCompanions = [];
+let tickHandle = null;
 
 function setStatus(message, kind) {
   statusEl.textContent = message;
   statusEl.className = `bb-status${kind ? ` ${kind}` : ''}`;
 }
 
-/** Read a positive integer from a numeric input, clamped to [1, max]. */
-function readNumber(input, fallback, max) {
-  const value = Math.floor(Number(input.value));
-  if (!Number.isFinite(value) || value < 1) return fallback;
-  return Math.min(value, max || value);
-}
-
-/** Ask the background worker to rebuild every alarm from storage. */
-function resyncAlarms() {
-  return chrome.runtime.sendMessage({ type: 'UPDATE_ALL_BREAKS' }).catch(() => {
-    /* background handler lands in a later phase — non-fatal for now */
-  });
-}
-
-/** Human-readable duration ("45s" / "5m"). */
 function formatDuration(seconds) {
-  if (seconds >= 60 && seconds % 60 === 0) return `${seconds / 60}m`;
-  if (seconds >= 60) return `${(seconds / 60).toFixed(1)}m`;
-  return `${seconds}s`;
+  const safe = Math.max(1, Math.round(Number(seconds) || 0));
+  if (safe >= 60 && safe % 60 === 0) return `${safe / 60}m`;
+  return `${safe}s`;
 }
 
-// --- Tabs ------------------------------------------------------------------
-
-function activateTab(name) {
-  for (const [key, tab] of Object.entries(tabs)) {
-    const active = key === name;
-    tab.classList.toggle('is-active', active);
-    tab.setAttribute('aria-selected', String(active));
-  }
-  for (const [key, panel] of Object.entries(panels)) {
-    const active = key === name;
-    panel.classList.toggle('is-active', active);
-    panel.hidden = !active;
-  }
+function formatClock(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-tabs.defaults.addEventListener('click', () => activateTab('defaults'));
-tabs.customs.addEventListener('click', () => activateTab('customs'));
-
-// --- Preset settings -------------------------------------------------------
-
-async function loadPresets() {
-  const settings = await chrome.storage.local.get(DEFAULT_SETTINGS);
-  eyeInterval.value = settings.eyeBreakInterval || settings.intervalMinutes || 20;
-  eyeDuration.value = settings.eyeBreakDuration || settings.breakDurationSeconds || 20; // seconds
-  longInterval.value = settings.longBreakInterval || 60;
-  longDuration.value = Math.max(1, Math.round((settings.longBreakDuration || 300) / 60)); // show minutes
-  // Older builds stored cat/dog/superhero; map anything unknown to the default buddy.
-  characterSelect.value = CHARACTERS.includes(settings.selectedCharacter)
-    ? settings.selectedCharacter
-    : CHARACTERS[0];
-}
-
-defaultsForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-
-  const eyeInt = readNumber(eyeInterval, DEFAULT_SETTINGS.eyeBreakInterval, 180);
-  const eyeDur = readNumber(eyeDuration, DEFAULT_SETTINGS.eyeBreakDuration, 600);
-
-  const settings = {
-    intervalMinutes: eyeInt,
-    breakDurationSeconds: eyeDur,
-    eyeBreakInterval: eyeInt,
-    eyeBreakDuration: eyeDur,
-    longBreakInterval: readNumber(longInterval, DEFAULT_SETTINGS.longBreakInterval, 240),
-    longBreakDuration: readNumber(longDuration, 5, 60) * 60, // minutes -> seconds
-    selectedCharacter: characterSelect.value,
-  };
-
-  // Reflect the clamped values back into the inputs.
-  eyeInterval.value = settings.eyeBreakInterval;
-  eyeDuration.value = settings.eyeBreakDuration;
-  longInterval.value = settings.longBreakInterval;
-  longDuration.value = Math.round(settings.longBreakDuration / 60);
-
-  await chrome.storage.local.set(settings);
-  await resyncAlarms();
-  setStatus('Presets saved — schedule updated ✓', 'success');
-});
-
-// --- Manual "Take Break Now" -----------------------------------------------
-
-/** Build the descriptor for a preset from the last-saved settings. */
-async function presetDescriptor(id) {
-  const s = await chrome.storage.local.get(DEFAULT_SETTINGS);
-  return id === 'eye'
-    ? { id: 'eye', breakType: 'eye', name: 'Eye Rest Break', durationSeconds: s.eyeBreakDuration, characterTheme: s.selectedCharacter }
-    : { id: 'long', breakType: 'long', name: 'Move & Create Break', durationSeconds: s.longBreakDuration, characterTheme: s.selectedCharacter };
-}
-
-async function triggerManual(descriptor) {
-  await chrome.runtime
-    .sendMessage({ type: 'TRIGGER_MANUAL_BREAK', profile: descriptor })
-    .catch(() => {/* handler lands in a later phase */});
-  setStatus(`Triggered “${descriptor.name}” now ⚡`, 'success');
-  window.close();
-}
-
-document.querySelectorAll('[data-take-now]').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    const descriptor = await presetDescriptor(btn.dataset.takeNow);
-    triggerManual(descriptor);
-  });
-});
-
-// --- Custom breaks: read / render ------------------------------------------
-
-async function getCustomBreaks() {
-  const { customBreaks = [] } = await chrome.storage.local.get({ customBreaks: [] });
-  return Array.isArray(customBreaks) ? customBreaks : [];
-}
-
-async function saveCustomBreaks(list) {
-  await chrome.storage.local.set({ customBreaks: list });
-  await resyncAlarms();
-}
-
-async function renderCustomBreaks() {
-  const breaks = await getCustomBreaks();
-
-  customList.replaceChildren();
-  customCount.textContent = `${breaks.length} ${breaks.length === 1 ? 'break' : 'breaks'}`;
-  customEmpty.hidden = breaks.length > 0;
-
-  for (const profile of breaks) {
-    customList.appendChild(buildRow(profile));
-  }
-}
-
-/** Build a single <li> row for a custom break profile. */
-function buildRow(profile) {
-  const li = document.createElement('li');
-  li.className = `bb-item${profile.enabled ? '' : ' is-disabled'}`;
-
-  // Toggle switch
-  const label = document.createElement('label');
-  label.className = 'switch';
-  const toggle = document.createElement('input');
-  toggle.type = 'checkbox';
-  toggle.checked = profile.enabled;
-  toggle.setAttribute('aria-label', `Enable ${profile.name}`);
-  const slider = document.createElement('span');
-  slider.className = 'slider';
-  label.append(toggle, slider);
-
-  // Title + meta
-  const main = document.createElement('div');
-  main.className = 'bb-item-main';
-  const title = document.createElement('div');
-  title.className = 'bb-item-title';
-  title.textContent = `${CHARACTER_EMOJI[profile.character] ?? '⏰'} ${profile.name}`;
-  const meta = document.createElement('div');
-  meta.className = 'bb-item-meta';
-  meta.textContent = `every ${profile.intervalMinutes}m · ${formatDuration(profile.durationSeconds)}`;
-  main.append(title, meta);
-
-  // Actions
-  const actions = document.createElement('div');
-  actions.className = 'bb-item-actions';
-
-  const now = document.createElement('button');
-  now.type = 'button';
-  now.className = 'bb-now';
-  now.textContent = '⚡';
-  now.title = 'Take this break now';
-
-  const edit = document.createElement('button');
-  edit.type = 'button';
-  edit.className = 'bb-icon-btn';
-  edit.textContent = '✎';
-  edit.title = 'Edit';
-  edit.setAttribute('aria-label', `Edit ${profile.name}`);
-
-  const del = document.createElement('button');
-  del.type = 'button';
-  del.className = 'bb-icon-btn danger';
-  del.textContent = '🗑';
-  del.title = 'Delete';
-  del.setAttribute('aria-label', `Delete ${profile.name}`);
-
-  actions.append(now, edit, del);
-  li.append(label, main, actions);
-
-  // Wire actions
-  toggle.addEventListener('change', async () => {
-    const list = await getCustomBreaks();
-    const item = list.find((b) => b.id === profile.id);
-    if (item) item.enabled = toggle.checked;
-    await saveCustomBreaks(list);
-    li.classList.toggle('is-disabled', !toggle.checked);
-    setStatus(toggle.checked ? `“${profile.name}” enabled` : `“${profile.name}” paused`, 'success');
-  });
-
-  now.addEventListener('click', () => {
-    triggerManual({
-      id: profile.id,
-      breakType: 'custom',
-      name: profile.name,
-      durationSeconds: profile.durationSeconds,
-      characterTheme: profile.character,
-    });
-  });
-
-  edit.addEventListener('click', () => openModal(profile));
-  del.addEventListener('click', async () => {
-    const list = await getCustomBreaks();
-    await saveCustomBreaks(list.filter((b) => b.id !== profile.id));
-    await renderCustomBreaks();
-    setStatus(`“${profile.name}” deleted`, 'success');
-  });
-
-  return li;
-}
-
-// --- Custom breaks: create / edit modal ------------------------------------
-
-function openModal(profile) {
-  customForm.reset();
-  if (profile) {
-    modalTitle.textContent = 'Edit Custom Break';
-    customIdInput.value = profile.id;
-    customName.value = profile.name;
-    customInterval.value = profile.intervalMinutes;
-    // Prefer minutes when the stored duration divides evenly, else seconds.
-    if (profile.durationSeconds >= 60 && profile.durationSeconds % 60 === 0) {
-      customDurationUnit.value = 'min';
-      customDuration.value = profile.durationSeconds / 60;
-    } else {
-      customDurationUnit.value = 'sec';
-      customDuration.value = profile.durationSeconds;
+async function loadLibraryCompanions() {
+  try {
+    const res = await fetch(chrome.runtime.getURL('assets/library.json'));
+    if (res.ok) {
+      const json = await res.json();
+      if (Array.isArray(json.companions)) {
+        builtInCompanions = json.companions;
+      }
     }
-    customCharacter.value = CHARACTERS.includes(profile.character) ? profile.character : CHARACTERS[0];
-  } else {
-    modalTitle.textContent = 'Add Custom Break';
-    customIdInput.value = '';
+  } catch {
+    /* non-fatal */
   }
-  modal.hidden = false;
-  customName.focus();
 }
 
-function closeModal() {
-  modal.hidden = true;
+function resolveCompanionName(id) {
+  const custom = (cachedState.customCompanions || []).find((c) => c.id === id);
+  if (custom) return `${custom.emoji || '🐾'} ${custom.name}`;
+  const builtIn = builtInCompanions.find((c) => c.id === id);
+  if (builtIn) return `${builtIn.emoji || '🐱'} ${builtIn.name}`;
+  return id === 'cat2' ? '😸 Tuxedo Prowl' : '🐱 Ginger Stroll';
 }
 
-addCustomBtn.addEventListener('click', () => openModal(null));
+function renderCountdown() {
+  if (cachedState.isPaused) {
+    const pausedMs = Number(cachedState.pausedRemainingMs);
+    countdownEl.textContent = Number.isFinite(pausedMs) && pausedMs > 0
+      ? formatClock(pausedMs)
+      : 'Paused';
+    countdownEl.classList.add('is-paused');
+    return;
+  }
 
-modal.querySelectorAll('[data-close-modal]').forEach((el) => {
-  el.addEventListener('click', closeModal);
-});
+  countdownEl.classList.remove('is-paused');
+  const nextBreakAt = Number(cachedState.nextBreakAt);
+  if (!Number.isFinite(nextBreakAt) || nextBreakAt <= 0) {
+    const mins = Number(cachedState.intervalMinutes || cachedState.eyeBreakInterval) || 20;
+    countdownEl.textContent = formatClock(mins * 60_000);
+    return;
+  }
 
-customForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
+  const remainingMs = Math.max(0, nextBreakAt - Date.now());
+  countdownEl.textContent = formatClock(remainingMs);
+}
 
-  const name = customName.value.trim();
-  const intervalMinutes = readNumber(customInterval, 0, 600);
-  const rawDuration = readNumber(customDuration, 0, 3600);
-  const durationSeconds = customDurationUnit.value === 'min' ? rawDuration * 60 : rawDuration;
+function renderHeaderAndControls() {
+  const interval = Number(cachedState.intervalMinutes || cachedState.eyeBreakInterval) || 20;
+  const duration = Number(cachedState.breakDurationSeconds || cachedState.eyeBreakDuration) || 20;
 
-  // Validate before persisting — reject zero / negative / blank values.
-  if (!name) return setStatus('Break name is required.', 'error');
-  if (intervalMinutes < 1) return setStatus('Interval must be at least 1 minute.', 'error');
-  if (durationSeconds < 1) return setStatus('Duration must be at least 1 second.', 'error');
+  if (/^#[0-9a-fA-F]{3,8}$/.test(cachedState.selectedAccent || '')) {
+    document.documentElement.style.setProperty('--bb-accent', cachedState.selectedAccent);
+  }
 
-  const character = CHARACTERS.includes(customCharacter.value) ? customCharacter.value : CHARACTERS[0];
-  const list = await getCustomBreaks();
-  const editingId = customIdInput.value;
+  companionLabelEl.textContent = `Buddy: ${resolveCompanionName(cachedState.selectedCharacter)}`;
+  ruleLabelEl.textContent = cachedState.eyeBreakHeadline || '20-20-20 Eye Rest';
+  cycleLabelEl.textContent = `${interval}m / ${formatDuration(duration)}`;
 
-  if (editingId) {
-    const item = list.find((b) => b.id === editingId);
-    if (item) Object.assign(item, { name, intervalMinutes, durationSeconds, character });
-    setStatus(`“${name}” updated ✓`, 'success');
-  } else {
-    list.push({
-      id: `custom_${Date.now()}`,
-      name,
-      intervalMinutes,
-      durationSeconds,
-      character,
-      enabled: true,
+  const paused = Boolean(cachedState.isPaused);
+  statePillEl.textContent = paused ? 'Paused' : 'Active';
+  statePillEl.classList.toggle('is-paused', paused);
+
+  pauseResumeBtn.textContent = paused ? '▶ Resume' : '⏸ Pause';
+  pauseResumeBtn.classList.toggle('is-paused', paused);
+
+  renderCountdown();
+}
+
+async function applyQuickTimer(intervalMinutes, durationSeconds, label, headline, instructions) {
+  const nextSettings = {
+    intervalMinutes,
+    breakDurationSeconds: durationSeconds,
+    eyeBreakInterval: intervalMinutes,
+    eyeBreakDuration: durationSeconds,
+  };
+  if (headline) nextSettings.eyeBreakHeadline = headline;
+  if (instructions) nextSettings.eyeBreakInstructions = instructions;
+
+  await chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: nextSettings }).catch(() => {});
+  await refreshState();
+  setStatus(`Active timer: ${label} (${intervalMinutes}m / ${formatDuration(durationSeconds)})`, 'success');
+}
+
+function renderQuickToggles() {
+  quickTogglesEl.replaceChildren();
+
+  const currentInterval = Number(cachedState.intervalMinutes || cachedState.eyeBreakInterval) || 20;
+  const currentDuration = Number(cachedState.breakDurationSeconds || cachedState.eyeBreakDuration) || 20;
+
+  // 1. Default 20-20-20 Toggle
+  const defaultRow = document.createElement('div');
+  defaultRow.className = 'bb-quick-item';
+
+  const defaultBtn = document.createElement('button');
+  defaultBtn.type = 'button';
+  const isDefaultActive = currentInterval === 20 && currentDuration === 20;
+  defaultBtn.className = `bb-quick-toggle${isDefaultActive ? ' is-active' : ''}`;
+
+  const defaultName = document.createElement('span');
+  defaultName.className = 'bb-quick-name';
+  defaultName.textContent = '20-20-20 Eye Rest';
+
+  const defaultMeta = document.createElement('span');
+  defaultMeta.className = 'bb-quick-meta';
+  defaultMeta.textContent = '20m / 20s';
+
+  defaultBtn.append(defaultName, defaultMeta);
+  defaultBtn.addEventListener('click', () => {
+    applyQuickTimer(
+      20,
+      20,
+      '20-20-20 Eye Rest',
+      'Eye Rest Break',
+      'Look at something 20 feet (about 6 meters) away for 20 seconds.'
+    );
+  });
+
+  defaultRow.append(defaultBtn);
+  quickTogglesEl.append(defaultRow);
+
+  // 2. Active Custom Profiles
+  const customBreaks = Array.isArray(cachedState.customBreaks) ? cachedState.customBreaks : [];
+  const enabledCustoms = customBreaks.filter((b) => b.enabled !== false);
+
+  if (enabledCustoms.length === 0) {
+    const hint = document.createElement('p');
+    hint.className = 'bb-empty-hint';
+    hint.textContent = 'Add Deep Work or Stretch profiles in Settings.';
+    quickTogglesEl.append(hint);
+    return;
+  }
+
+  for (const profile of enabledCustoms) {
+    const row = document.createElement('div');
+    row.className = 'bb-quick-item';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const matchesCurrent =
+      currentInterval === Number(profile.intervalMinutes) &&
+      currentDuration === Number(profile.durationSeconds);
+    btn.className = `bb-quick-toggle${matchesCurrent ? ' is-active' : ''}`;
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'bb-quick-name';
+    nameSpan.textContent = profile.name || profile.headline || 'Custom Break';
+
+    const metaSpan = document.createElement('span');
+    metaSpan.className = 'bb-quick-meta';
+    metaSpan.textContent = `${profile.intervalMinutes}m / ${formatDuration(profile.durationSeconds)}`;
+
+    btn.append(nameSpan, metaSpan);
+    btn.addEventListener('click', () => {
+      applyQuickTimer(
+        Number(profile.intervalMinutes) || 20,
+        Number(profile.durationSeconds) || 20,
+        profile.name || 'Custom Break',
+        profile.headline || profile.name,
+        profile.instructions
+      );
     });
-    setStatus(`“${name}” added ✓`, 'success');
-  }
 
-  await saveCustomBreaks(list);
-  await renderCustomBreaks();
-  closeModal();
+    const fireBtn = document.createElement('button');
+    fireBtn.type = 'button';
+    fireBtn.className = 'bb-quick-fire';
+    fireBtn.textContent = '⚡';
+    fireBtn.title = `Start "${profile.name}" now`;
+    fireBtn.setAttribute('aria-label', `Start ${profile.name} now`);
+    fireBtn.addEventListener('click', async () => {
+      await chrome.runtime.sendMessage({
+        type: 'TRIGGER_MANUAL_BREAK',
+        profile: {
+          id: profile.id,
+          breakType: 'custom',
+          name: profile.headline || profile.name,
+          headline: profile.headline || profile.name,
+          instructions: profile.instructions,
+          durationSeconds: profile.durationSeconds,
+          characterTheme: profile.character || cachedState.selectedCharacter,
+        },
+      }).catch(() => {});
+      window.close();
+    });
+
+    row.append(btn, fireBtn);
+    quickTogglesEl.append(row);
+  }
+}
+
+async function refreshState() {
+  const data = await chrome.storage.local.get(DEFAULT_SETTINGS);
+  cachedState = { ...DEFAULT_SETTINGS, ...data };
+  renderHeaderAndControls();
+  renderQuickToggles();
+}
+
+takeBreakBtn.addEventListener('click', async () => {
+  const duration = Number(cachedState.breakDurationSeconds || cachedState.eyeBreakDuration) || 20;
+  await chrome.runtime.sendMessage({
+    type: 'TRIGGER_MANUAL_BREAK',
+    profile: {
+      id: 'eye',
+      breakType: 'eye',
+      name: cachedState.eyeBreakHeadline || 'Eye Rest Break',
+      headline: cachedState.eyeBreakHeadline || 'Eye Rest Break',
+      instructions: cachedState.eyeBreakInstructions,
+      durationSeconds: duration,
+      characterTheme: cachedState.selectedCharacter,
+    },
+  }).catch(() => {});
+  window.close();
 });
 
-// --- Init ------------------------------------------------------------------
+pauseResumeBtn.addEventListener('click', async () => {
+  const type = cachedState.isPaused ? 'RESUME_BREAKS' : 'PAUSE_BREAKS';
+  await chrome.runtime.sendMessage({ type }).catch(() => {});
+  await refreshState();
+  setStatus(cachedState.isPaused ? 'Break schedule paused' : 'Break schedule resumed ✓', 'success');
+});
+
+openOptionsBtn.addEventListener('click', () => {
+  chrome.runtime.openOptionsPage();
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  for (const [key, change] of Object.entries(changes)) {
+    cachedState[key] = change.newValue;
+  }
+  renderHeaderAndControls();
+  if (changes.customBreaks || changes.intervalMinutes || changes.breakDurationSeconds) {
+    renderQuickToggles();
+  }
+});
 
 async function init() {
-  await loadPresets();
-  await renderCustomBreaks();
-  activateTab('defaults');
+  await loadLibraryCompanions();
+  await refreshState();
+  tickHandle = setInterval(renderCountdown, 1000);
 }
+
+window.addEventListener('unload', () => {
+  if (tickHandle !== null) {
+    clearInterval(tickHandle);
+    tickHandle = null;
+  }
+});
 
 init();
