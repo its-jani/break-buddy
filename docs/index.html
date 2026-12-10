@@ -1,89 +1,304 @@
-<!DOCTYPE html>
-<html class="sc-ready" lang="en">
+<!doctype html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BreakBuddy – scroll‑craft landing</title>
-  <link rel="stylesheet" href="./style.css" />
-  <link rel="stylesheet" href="./engine/scrollcraft.css" />
-  <link rel="icon" type="image/png" href="./favicon.png" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BreakBuddy: the 20-20-20 break, with a cat</title>
+  <meta name="description" content="A lightweight Manifest V3 Chrome extension that enforces the 20-20-20 eye-rest rule with a full-viewport walking cat companion.">
+  <meta name="theme-color" content="#0B1210">
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="stylesheet" href="./engine/scrollcraft.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
 <body>
-  <!-- Hero – Split Stage grammar, single engineered peak -->
-  <section class="hero" data-sc-act="pin" data-sc-span="2"><div class="sc-stage" data-sc-clip-map="travel">
 
-    <video class="cat" data-sc-src="./assets/cat1_walk_enc.mp4" data-sc-src-2="./assets/cat2_walk_enc.mp4" muted autoplay loop playsinline></video>
-    <div class="overlay">
-              <p class="subtitle">A Manifest V3 Chrome extension that shows a full‑viewport walking cat and enforces the 20‑20‑20 eye‑rest rule.</p>
-      <div class="timer">00:20</div>
+  <div class="sc-grain" aria-hidden="true"></div>
 
-    </div>
-      <div class="controls">
-        <button id="toggleCat">Switch Cat</button>
-        <button id="startBreak">Start 20‑20‑20 break</button>
-        <button id="snooze">Snooze (5 m)</button>
-        <button id="skip">Skip</button>
+  <header class="nav" data-nav>
+    <a class="nav__brand" href="#top" aria-label="BreakBuddy, back to top">
+      <img class="nav__mark" src="./favicon.png" alt="" width="24" height="24">
+      <span>BreakBuddy</span>
+    </a>
+    <nav class="nav__links" aria-label="Sections">
+      <a href="#rule">The rule</a>
+      <a href="#companion">Companion</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#install">Install</a>
+    </nav>
+    <a class="nav__star" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener" aria-label="Star BreakBuddy on GitHub">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="icon__fill" d="M12 3.4l2.6 5.27 5.82.85-4.21 4.1.99 5.8L12 16.68l-5.2 2.73.99-5.8-4.21-4.1 5.82-.85z"/></svg>
+      <span class="nav__star-label">Star</span>
+    </a>
+  </header>
+
+  <main id="top">
+
+    <!-- 0 · HERO · a composed first viewport, no pin needed -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero__sky" aria-hidden="true">
+        <div class="hero__grid"></div>
+        <div class="hero__glow"></div>
       </div>
+      <video class="hero__cat" id="hero-cat" src="./assets/cat1_walk_enc.mp4" muted playsinline preload="none" aria-hidden="true"></video>
+      <div class="hero__floor" aria-hidden="true"></div>
 
-    </div>
-    </div>
+      <div class="hero__copy">
+        <h1 class="hero__title" id="hero-title">Rest your eyes.<br>The cat walks in.</h1>
+        <p class="hero__lede">A lightweight Manifest V3 Chrome extension that enforces the 20-20-20 eye-rest rule with a full-viewport walking cat companion.</p>
+        <div class="hero__actions">
+          <a class="btn btn--ghost" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">
+            View Repository
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17L17 7M9 7h8v8"/></svg>
+          </a>
+          <a class="btn btn--accent" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="icon__fill" d="M12 3.4l2.6 5.27 5.82.85-4.21 4.1.99 5.8L12 16.68l-5.2 2.73.99-5.8-4.21-4.1 5.82-.85z"/></svg>
+            Star on GitHub
+          </a>
+          <span class="store" data-store-url="" aria-disabled="true">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9h17"/><path d="M6.5 6.8h.01M9 6.8h.01"/></svg>
+            <span class="store__name">Chrome Web Store</span>
+            <span class="store__tag">Coming soon</span>
+          </span>
+        </div>
+      </div>
+    </section>
 
-    </div>
-  </section>
-  <!-- Insert scrub act to avoid dead scroll -->
-  <section data-sc-act="scrub" data-sc-span="2" class="act"></section>
-  <!-- Architecture Section -->
-  <section class="act" data-sc-act="pin" data-sc-span="2">
-    <h2>Why We Built It Like This</h2>
-    <p>We isolated the overlay with <code>Shadow DOM</code> (z‑index: 2147483647) so host sites cannot break the layout.</p>
-    <p>The cat walks from the left edge to the centre over <strong>2.8 s</strong> and then freezes on its final frame, giving a single‑play, non‑distracting experience.</p>
-    <p>Break timers use <code>chrome.alarms</code> plus a multi‑window broadcast to survive Manifest V3 service‑worker sleep and keep every window in sync.</p>
-  </section>
-  <!-- Insert scrub act to avoid dead scroll -->
-  <section data-sc-act="scrub" data-sc-span="2" class="act"></section>
-  <!-- Install Guide Section -->
-  <section class="act" data-sc-act="pin" data-sc-span="2">
-    <h2>Quick Unpacked Install Guide</h2>
-    <ol>
-      <li>Clone or download the repo: <code>git clone https://github.com/its-jani/break-buddy.git</code></li>
-      <li>Open <code>chrome://extensions</code> and enable “Developer mode”.</li>
-      <li>Click “Load unpacked” and select the <code>break-buddy</code> folder.</li>
-    </ol>
-    <a class="cta" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">View Repository</a>
-    <a class="cta" href="https://github.com/its-jani/break-buddy/stargazers" target="_blank" rel="noopener">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align:middle;margin-right:4px;"><path d="M12 .587l3.668 7.571L24 9.748l-6 5.851L19.335 24 12 20.202 4.665 24 6 15.599 0 9.748l8.332-1.59z"/></svg>Star on GitHub</a>
-  </section>
-  <!-- Insert scrub act to avoid dead scroll -->
-  <section data-sc-act="scrub" data-sc-span="2" class="act"></section>
-  <!-- Closing CTA Section -->
-  <section class="act" data-sc-act="pin" data-sc-span="2">
-    <h2>Ready to Give Your Eyes a Break?</h2>
-    <p>Install BreakBuddy and start the 20‑20‑20 routine automatically.</p>
-    <a class="cta" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">View Repository</a>
-    <a class="cta" href="https://github.com/its-jani/break-buddy/stargazers" target="_blank" rel="noopener">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="vertical-align:middle;margin-right:4px;"><path d="M12 .587l3.668 7.571L24 9.748l-6 5.851L19.335 24 12 20.202 4.665 24 6 15.599 0 9.748l8.332-1.59z"/></svg>Star on GitHub</a>
-  </section>
-  <!-- Insert scrub act to avoid dead scroll -->
-  <section data-sc-act="scrub" data-sc-span="2" class="act"></section>
-  <!-- Additional acts (feel curve) – simple placeholder sections -->
-  <section data-sc-act="scrub" data-sc-span="2" class="act">
-    <h2>Stay Focused</h2>
-    <p>Gentle scroll‑driven copy that builds anticipation.</p>
-  </section>
-  <!-- Insert scrub act to avoid dead scroll -->
-  <section data-sc-act="scrub" data-sc-span="2" class="act"></section>
-  <section data-sc-act="pin" data-sc-span="2" class="act">
-    <h2>Peak Moment</h2>
-    <p>The unclipped cat walks in, fills the viewport and pauses.</p>
-  </section>
-  <!-- Insert scrub act to avoid dead scroll -->
-  <section data-sc-act="scrub" data-sc-span="2" class="act"></section>
-  <section data-sc-act="scrub" data-sc-span="2" class="act">
-    <h2>Wrap‑Up</h2>
-    <p>CTA to install the Chrome extension.</p>
-    <a href="https://github.com/its-jani/break-buddy" class="cta">View on GitHub</a>
-  </section>
-  <!-- Insert scrub act to avoid dead scroll -->
-  <section data-sc-act="scrub" data-sc-span="2" class="act"></section>
+    <!-- ACT 1 · SCRUB · the rule, the cat walking under the reader's hand -->
+    <section class="act act--rule" id="rule" data-sc-act="scrub" data-sc-span="2.2" data-sc-dwell="0.22" data-act-name="The rule">
+      <div class="sc-stage rule__stage" data-sc-stage>
+        <video class="rule__cat" data-sc-scrub data-sc-src="./assets/cat1_walk_enc.mp4" data-sc-lerp="0.22" muted playsinline aria-hidden="true"></video>
+        <div class="sc-scrim sc-scrim--lead rule__scrim" aria-hidden="true"></div>
+        <div class="rule__ruler" aria-hidden="true">
+          <span class="rule__eye" data-rule-eye>
+            <svg viewBox="0 0 24 24"><path d="M2.5 12s3.4-5.5 9.5-5.5 9.5 5.5 9.5 5.5-3.4 5.5-9.5 5.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          </span>
+          <span class="rule__ticks"></span>
+          <span class="rule__mark">20 ft</span>
+          <span class="rule__near">screen</span>
+        </div>
+
+        <div class="rule__copy">
+          <p class="act-label" data-sc-cue="0 0.24 0">Act 1 <span aria-hidden="true">/</span> The rule</p>
+          <h2 class="rule__title" data-sc-cue="0.01 0.34 0" data-sc-kinetic="lines">Every 20 minutes, look 20 feet away, for 20 seconds.</h2>
+          <p class="rule__line" data-sc-cue="0.28 0.64">Focus holds your eyes about 20 inches from the screen. The muscles that shape your lens stay contracted, and a silent browser toast is easy to ignore.</p>
+          <p class="rule__line" data-sc-cue="0.58 0.96">BreakBuddy fills the viewport with a walking companion, absorbs clicks and wheel input for the whole break, and gives your eyes something far away to rest on.</p>
+        </div>
+
+        <div class="rule__triple" aria-hidden="true">
+          <span><b>20</b><i>minutes</i></span>
+          <span><b>20</b><i>feet</i></span>
+          <span><b>20</b><i>seconds</i></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACT 2 · PIN · the engineered peak: a working break booth -->
+    <section class="act act--companion" id="companion" data-sc-act="pin" data-sc-span="3.4" data-act-name="Companion">
+      <div class="sc-stage comp__stage" data-sc-stage>
+        <div class="workspace" data-sc-reveal="up" data-sc-reveal-at="0.02 0.35" aria-hidden="true">
+          <div class="workspace__chrome">
+            <span class="workspace__dots"><i></i><i></i><i></i></span>
+            <span class="workspace__tab">field-notes / attention.md</span>
+            <span class="workspace__url">fieldnotes.local</span>
+          </div>
+          <div class="workspace__body">
+            <div class="workspace__side">
+              <span class="workspace__file is-open">attention.md</span>
+              <span class="workspace__file">breaks.json</span>
+              <span class="workspace__file">notes/</span>
+              <span class="workspace__file">today.md</span>
+              <span class="workspace__file workspace__file--dim">archive/</span>
+            </div>
+            <div class="workspace__doc">
+              <p class="workspace__kicker">Field notes, 14:02</p>
+              <h3 class="workspace__h">Attention is a budget, not a tap.</h3>
+              <p class="workspace__p">The screen asks for the same twenty inches all day. The eyes never get to refocus on anything further away, so the effort compounds quietly.</p>
+              <p class="workspace__p">A break works when it changes the distance, not when it changes the tab.</p>
+              <pre class="workspace__code"><code>const breakEndsAt = Date.now() + 20_000;
+const left = breakEndsAt - Date.now();</code></pre>
+              <p class="workspace__p workspace__p--dim">Draft kept local. Nothing on this page is sent anywhere.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="comp__catwrap" aria-hidden="true">
+          <video class="comp__cat" id="booth-cat" src="./assets/cat1_walk_enc.mp4" muted playsinline preload="none"></video>
+        </div>
+
+        <div class="comp__scrim" aria-hidden="true"></div>
+
+        <div class="comp__copy">
+          <p class="act-label" data-sc-cue="0 0.2 0">Act 2 <span aria-hidden="true">/</span> The companion</p>
+          <h2 class="comp__title" data-sc-cue="0.02 0.3 0">A break you cannot ignore.</h2>
+          <p class="comp__lede" data-sc-cue="0.1 0.46">Press the trigger. The cat walks in over 2.8 seconds, the clock runs on wall time, and the page underneath keeps its place.</p>
+          <span class="comp__rule" data-sc-reveal="left" data-sc-reveal-at="0.5 0.95" aria-hidden="true"></span>
+        </div>
+
+        <div class="booth" data-sc-cue="0.18 0.98 0.22" aria-label="Break simulator">
+          <div class="booth__bar">
+            <div class="booth__clock">
+              <span class="booth__time" id="booth-time" role="timer">00:20</span>
+              <span class="booth__status" id="booth-status">Ready when you are</span>
+            </div>
+            <div class="booth__controls">
+              <div class="seg" role="group" aria-label="Companion">
+                <button class="seg__btn is-on" type="button" data-companion="ginger" aria-pressed="true">
+                  <span class="seg__dot seg__dot--ginger" aria-hidden="true"></span>Ginger Stroll
+                </button>
+                <button class="seg__btn" type="button" data-companion="tuxedo" aria-pressed="false">
+                  <span class="seg__dot seg__dot--tuxedo" aria-hidden="true"></span>Tuxedo Prowl
+                </button>
+              </div>
+              <button class="btn btn--accent booth__start" type="button" id="booth-start">Simulate 20s Break</button>
+            </div>
+            <p class="booth__note">Wall-clock synced. Switch tabs mid-break and the countdown is still right.</p>
+          </div>
+        </div>
+
+        <div class="booth__overlay" id="booth-overlay" aria-hidden="true" inert>
+          <div class="booth__plate">
+            <p class="booth__name">Eye rest</p>
+            <p class="booth__count" id="booth-count">00:20</p>
+            <p class="booth__hint">Look 20 feet away for 20 seconds.</p>
+            <div class="booth__pills">
+              <button class="pill" type="button" id="booth-snooze">Snooze (5m)</button>
+              <button class="pill" type="button" id="booth-skip">Skip</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACT 3 · PAN · the architecture, as a lateral set of principles -->
+    <section class="act act--architecture" id="architecture" data-sc-act="pan" data-sc-span="3" data-act-name="Architecture">
+      <div class="sc-stage arch__stage" data-sc-stage>
+        <div class="arch__head">
+          <p class="act-label">Act 3 <span aria-hidden="true">/</span> The architecture</p>
+          <h2 class="arch__title">Small on purpose.</h2>
+          <p class="arch__lede">Three decisions keep BreakBuddy out of your way between breaks.</p>
+        </div>
+
+        <div class="arch__rail" data-sc-pan="0.06">
+          <article class="plate plate--wide">
+            <p class="plate__label">01 / Scheduler</p>
+            <h3 class="plate__title">Wall-clock, not tick-count.</h3>
+            <p class="plate__body">Every break stores an absolute <code>breakEndsAt</code>. The countdown is <code>breakEndsAt - Date.now()</code>, so switching tabs, throttled timers, or a sleeping service worker cannot reset or drift it.</p>
+            <pre class="plate__code"><code>const left = breakEndsAt - Date.now();</code></pre>
+            <div class="plate__diagram" aria-hidden="true">
+              <span class="tabchip"><i></i>tab one <b>00:14</b></span>
+              <span class="tabchip"><i></i>tab two <b>00:14</b></span>
+              <span class="plate__sync">one clock, every window</span>
+            </div>
+          </article>
+
+          <article class="plate">
+            <p class="plate__label">02 / Footprint</p>
+            <h3 class="plate__title">0% idle CPU.</h3>
+            <p class="plate__body">Between breaks there are no DOM nodes, no video decoders, and no timers doing work. The overlay is built lazily inside a Shadow DOM, and dismissal frees the decoder immediately.</p>
+            <pre class="plate__code"><code>video.removeAttribute('src');
+video.load();</code></pre>
+            <ul class="plate__list">
+              <li>No nodes mounted between breaks</li>
+              <li>No decoder left holding GPU memory</li>
+              <li>Shadow DOM keeps host pages untouched</li>
+            </ul>
+          </article>
+
+          <article class="plate">
+            <p class="plate__label">03 / Control</p>
+            <h3 class="plate__title">A popup for speed, a dashboard for depth.</h3>
+            <p class="plate__body">The compact popup is for daily changes. The options page is a full-tab dashboard for custom timer profiles and IndexedDB <code>.webm</code> companion uploads.</p>
+            <ul class="plate__tags" aria-label="Capabilities">
+              <li>Timer profiles</li>
+              <li>IndexedDB</li>
+              <li>.webm companions</li>
+              <li>Per-profile pause</li>
+            </ul>
+          </article>
+
+          <article class="plate plate--wide plate--close">
+            <p class="plate__label">04 / Trust</p>
+            <h3 class="plate__title">Nothing leaves your machine.</h3>
+            <p class="plate__body">No analytics, no remote code, no network requests. Four permissions, each doing one job: <code>alarms</code>, <code>storage</code>, <code>tabs</code>, <code>scripting</code>.</p>
+            <a class="plate__link" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">Read the source
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17L17 7M9 7h8v8"/></svg>
+            </a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACT 4 · PIN · install, then the resolved close -->
+    <section class="act act--install" id="install" data-sc-act="pin" data-sc-span="2" data-act-name="Install">
+      <div class="sc-stage inst__stage" data-sc-stage>
+        <div class="inst__grid">
+          <div class="inst__head">
+            <p class="act-label" data-sc-cue="0 0.18 0">Act 4 <span aria-hidden="true">/</span> Install</p>
+            <h2 class="inst__title" data-sc-cue="0.02 0.3 0">Three steps. Then a clearer afternoon.</h2>
+            <p class="inst__lede" data-sc-cue="0.08 0.38">No build step. No npm install. Chrome does the rest.</p>
+          </div>
+
+          <ol class="steps">
+            <li class="step" data-sc-cue="0.06">
+              <span class="step__n">01</span>
+              <div class="step__text">
+                <h3>Open <code>chrome://extensions</code></h3>
+                <p>Turn on Developer mode in the top right corner.</p>
+              </div>
+            </li>
+            <li class="step" data-sc-cue="0.16">
+              <span class="step__n">02</span>
+              <div class="step__text">
+                <h3>Load the folder</h3>
+                <p>Click Load unpacked and pick the <code>break-buddy</code> folder, the one with <code>manifest.json</code>.</p>
+              </div>
+            </li>
+            <li class="step" data-sc-cue="0.26">
+              <span class="step__n">03</span>
+              <div class="step__text">
+                <h3>Pin it and set a timer</h3>
+                <p>Open the popup, choose your intervals, and save. The first break arrives on schedule.</p>
+              </div>
+            </li>
+          </ol>
+
+          <aside class="inst__cta" data-sc-cue="0.36">
+            <p class="inst__cta-label">Open source. Local only. Ready when your eyes are.</p>
+            <div class="inst__actions">
+              <a class="btn btn--accent" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="icon__fill" d="M12 3.4l2.6 5.27 5.82.85-4.21 4.1.99 5.8L12 16.68l-5.2 2.73.99-5.8-4.21-4.1 5.82-.85z"/></svg>
+                Star on GitHub
+              </a>
+              <a class="btn btn--ghost" href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">View Source</a>
+              <span class="store" data-store-url="" aria-disabled="true">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9h17"/><path d="M6.5 6.8h.01M9 6.8h.01"/></svg>
+                <span class="store__name">Chrome Web Store</span>
+                <span class="store__tag">Coming soon</span>
+              </span>
+            </div>
+          </aside>
+
+          <hr class="inst__line" data-sc-reveal="left" data-sc-reveal-at="0.52 0.98">
+
+          <footer class="foot" data-sc-cue="0.46">
+            <span class="foot__brand">BreakBuddy</span>
+            <span>Manifest V3 for Chrome</span>
+            <a href="https://github.com/its-jani/break-buddy" target="_blank" rel="noopener">github.com/its-jani/break-buddy</a>
+          </footer>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="act-pill" aria-label="Act progress" data-act-pill>
+    <a class="act-pill__item" href="#rule" data-act-link="rule" aria-label="Act 1: The rule"><span class="act-pill__dot"></span><span class="act-pill__label">The rule</span></a>
+    <a class="act-pill__item" href="#companion" data-act-link="companion" aria-label="Act 2: Companion"><span class="act-pill__dot"></span><span class="act-pill__label">Companion</span></a>
+    <a class="act-pill__item" href="#architecture" data-act-link="architecture" aria-label="Act 3: Architecture"><span class="act-pill__dot"></span><span class="act-pill__label">Architecture</span></a>
+    <a class="act-pill__item" href="#install" data-act-link="install" aria-label="Act 4: Install"><span class="act-pill__dot"></span><span class="act-pill__label">Install</span></a>
+    <span class="act-pill__track" aria-hidden="true"><span class="act-pill__fill" data-act-fill></span></span>
+  </nav>
+
   <script src="./engine/scrollcraft.js"></script>
   <script src="./main.js"></script>
 </body>
