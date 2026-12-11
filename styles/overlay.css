@@ -16,3 +16,20 @@ html.break-buddy-active * {
 html.break-buddy-active {
   scroll-behavior: auto !important;
 }
+
+/* Frosted scrim behind the overlay copy so the 20-20-20 message and timer
+   stay readable on pure white pages. */
+html.break-buddy-active #break-buddy-root .bb-card {
+  background: rgba(12, 14, 18, 0.65);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 1rem 1.25rem;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+html.break-buddy-active #break-buddy-root video {
+  background: transparent;
+  filter: none;
+}
